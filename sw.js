@@ -1,0 +1,34 @@
+// Офлайн-кэш курса. При изменении файлов курса увеличьте версию.
+const CACHE = "rus-v8";
+const FILES = ["./", "index.html", "style.css", "text.js", "icons.js", "art.js", "voice.js", "course.js", "stories.js", "vox.js", "act.js", "app.js", "pwa.js", "icon.svg", "icons/r-192.png", "icons/r-512.png", "icons/r-mask-512.png", "icons/r-apple-180.png", "manifest.webmanifest"];
+
+// Картинки меняются редко, поэтому лежат отдельно и при обновлении приложения заново не качаются. Поменяли картинку — увеличьте версию.
+const ART = "rus-img-1";
+const PICS = ["vi-f-f", "en-f-f", "en-m-f", "hk-m", "hk-f"].concat(["land-v", "land-h"].flatMap(k => [k, k + "-dusk", k + "-night"])).map(k => "img/" + k + ".webp");
+// Записи голоса: слово сохраняется, когда прозвучало впервые или когда открыт его урок. Перезаписали голос — увеличьте версию.
+const VOICE = "rus-voice-1", KEEP = [ART, VOICE];
+const pics = () => caches.open(ART).then(c => Promise.all(PICS.map(u => c.match(u).then(r => r || c.add(u)))));
+
+self.addEventListener("install", e => {
+  e.waitUntil(Promise.all([caches.open(CACHE).then(c => c.addAll(FILES)), pics()]).then(() => self.skipWaiting()));
+});
+self.addEventListener("activate", e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith("rus-") && k !== CACHE && !KEEP.includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+// Сначала сеть (чтобы обновления приходили сразу). Если сеть молчит дольше 4 секунд
+// или её нет — отдаём из кэша, чтобы приложение не «висело» при плохом интернете.
+self.addEventListener("fetch", e => {
+  const req = e.request;
+  if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
+  if (/\/img\/[^/]+\.webp$/.test(new URL(req.url).pathname)) return e.respondWith(caches.match(req, { ignoreSearch: true }).then(r => r || fetch(req)));
+  if (/\/voice\/.+\.mp3$/.test(new URL(req.url).pathname)) return e.respondWith(caches.open(VOICE).then(c => c.match(req, { ignoreSearch: true }).then(r => r || fetch(req).then(n => { if (n.ok) c.put(req, n.clone()); return n; }))));
+  e.respondWith(new Promise(resolve => {
+    let done = false;
+    const fromCache = () => caches.match(req, { ignoreSearch: true });
+    const timer = setTimeout(() => fromCache().then(r => { if (r && !done) { done = true; resolve(r); } }), 4000);
+    fetch(req).then(r => {
+      if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+      if (!done) { done = true; clearTimeout(timer); resolve(r); }
+    }).catch(() => fromCache().then(r => { if (!done) { done = true; clearTimeout(timer); resolve(r || Response.error()); } }));
+  }));
+});

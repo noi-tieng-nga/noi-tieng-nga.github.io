@@ -1,0 +1,17 @@
+{
+  "name": "Nói tiếng Nga",
+  "short_name": "Nói tiếng Nga",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFF4E3",
+  "theme_color": "#FFF4E3",
+  "lang": "vi",
+  "icons": [
+    { "src": "icons/r-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/r-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/r-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
