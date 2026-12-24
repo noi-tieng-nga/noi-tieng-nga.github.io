@@ -168,6 +168,9 @@ b { font-weight: 650; }
 .tiles-bank { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 22px; }
 .tile { padding: 10px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border-2); border-bottom-width: 3px; font-size: 17px; font-weight: 550; }
 .tile:active { transform: translateY(1px); }
+.t-last { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+.t-end { font-size: 26px; font-weight: 600; line-height: 1; color: var(--text-2); }
+.t-end:empty { display: none; }
 .tile.used { visibility: hidden; }
 
 .gap-q { font-size: 25px; font-weight: 650; line-height: 1.5; margin-top: 26px; text-align: center; }

@@ -222,6 +222,9 @@ function mkChoice(item, mode) {
 }
 const VOWEL = VIET ? /./ : /[аеёиоуыэюя]/i;   // предлоги «в», «с», «к» сами по себе не звучат
 const tokens = s => s.replace(/[.,!?—–…]/g, " ").split(/\s+/).filter(Boolean);
+// знаки плитками не делаем: последний стоит сам, пока фраза собирается, остальные встают на места после верного ответа
+const marks = s => (s.match(/[^\s.,!?—–…]+[\s.,!?—–…]*/g) || []).map(x => x.trimEnd().replace(/^[^\s.,!?—–…]+/, ""));
+const endMark = s => (s.trim().match(/[.!?…]+$/) || [""])[0];
 function mkTiles(item, mode) {
   const toks = tokens(item.ru), low = toks.map(t => t.toLowerCase());
   const extra = [];
@@ -550,7 +553,8 @@ function rated(st, ok) {
 
 function drawTiles(st) {
   const ans = $("#tAns"), bank = $("#tBank");
-  ans.innerHTML = P.ans.map((bi, pos) => `<button class="tile" data-pos="${pos}">${esc(st.bank[bi])}</button>`).join("") || `<span class="placeholder">${T("Нажимайте на слова ниже")}</span>`;
+  const one = (bi, pos) => `<button class="tile" data-pos="${pos}">${esc(st.bank[bi])}</button>`, last = P.ans.length - 1;
+  ans.innerHTML = P.ans.map((bi, pos) => pos < last ? one(bi, pos) : `<span class="t-last">${one(bi, pos)}<span class="t-end">${endMark(st.item.ru)}</span></span>`).join("") ||`<span class="placeholder">${T("Нажимайте на слова ниже")}</span>`;
   bank.innerHTML = st.bank.map((w, bi) => `<button class="tile ${P.ans.includes(bi) ? "used" : ""}" data-bi="${bi}">${esc(w)}</button>`).join("");
   $$(".tile[data-pos]", ans).forEach(b => b.onclick = () => { if (P.answered) return; P.ans.splice(+b.dataset.pos, 1); drawTiles(st); });
   $$(".tile[data-bi]", bank).forEach(b => b.onclick = () => {
@@ -630,6 +634,7 @@ function check() {
     const v = P.ans.map(i => st.bank[i]).join(" ");
     ok = norm(v) === norm(st.item.ru); right = st.item.ru; sayText = st.item.ru; note = st.item.vi;
     $("#tAns").classList.add(ok ? "right" : "bad");
+    if (ok) { const m = marks(st.item.ru); $$("#tAns .tile").forEach((b, i) => { b.textContent += m[i] || ""; }); $("#tAns .t-end").textContent = ""; }
   } else if (st.type === "gap") {
     ok = P.sel === st.gap.a; right = fillGap(st.gap); sayText = right; note = st.gap.vi;
     $("#blank").classList.add(ok ? "right" : "bad");
