@@ -15,7 +15,7 @@ const ACT = (() => {
   const ONE = " один два три четыре пять шесть семь восемь девять десять одиннадцать двенадцать тринадцать четырнадцать пятнадцать шестнадцать семнадцать восемнадцать девятнадцать".split(" "), TEN = "  двадцать тридцать сорок пятьдесят шестьдесят семьдесят восемьдесят девяносто".split(" "), HUN = " сто двести триста четыреста пятьсот шестьсот семьсот восемьсот девятьсот".split(" ");
   const digits = n => n > 999 ? big(n) : [HUN[n / 100 | 0], n % 100 < 20 ? ONE[n % 100] : TEN[n % 100 / 10 | 0] + " " + ONE[n % 10]].join(" ").trim();
   const big = n => [[1e6, "миллион", "миллиона", "миллионов"], [1e3, "тысяча", "тысячи", "тысяч"]].reduce((o, [d, a, b, c]) => { const k = n / d | 0; n %= d; const w = k % 100 > 10 && k % 100 < 20 ? c : k % 10 === 1 ? a : k % 10 > 1 && k % 10 < 5 ? b : c; return k ? o.concat(k > 1 ? (d === 1e3 ? digits(k).replace(/два$/, "две").replace(/один$/, "одна") : digits(k)) : [], w) : o; }, []).concat(n ? digits(n) : []).join(" ");
-  const plain = t => norm(VIET ? heardVi(t) : t).replace(/(\d) (?=000)/g, "$1").replace(/\d+/g, n => digits(+n)).replace(/[-“”]/g, " ").split(/\s+/).filter(Boolean);
+  const plain = t => norm(VIET ? heardVi(t) : heardRu(t)).replace(/(\d) (?=000)/g, "$1").replace(/\d+/g, n => digits(+n)).replace(/[-“”]/g, " ").split(/\s+/).filter(Boolean);
   function match(ru, alts) {
     const toks = ru.split(/\s+/).map(w => ({ p: plain(w), name: !!CAST[w.replace(/[^\p{L}]/gu, "")] }));
     let best = { score: 0, heard: alts[0] || "", hit: toks.map(() => false) };
@@ -73,7 +73,7 @@ const ACT = (() => {
       <div class="act-row"><button class="round sm" id="aEar" aria-label="${T("Как это звучит")}" ${seen ? "" : "hidden"}>${ICON("sound")}</button>${R.how === "none" ? "" : `<button class="mic" id="aMic" aria-label="${T("Говорить")}">${ICON("mic")}</button>`}</div>
       <div class="mic-out" id="aOut">${note || HELP[R.how]}</div>`;
     const h = $("#aHint"); if (h) h.onclick = () => show();
-    $("#aEar").onclick = () => { if (!R.busy) say(l.ru, false, null, l.who); };
+    $("#aEar").onclick = () => { if (!R.busy && !TAPE) say(l.ru, false, null, l.who); };
     const m = $("#aMic"); if (m) m.onclick = () => R.how === "sr" ? listen(l) : record(l);
     setGo(T("Дальше"), true); down();
   }
@@ -87,7 +87,7 @@ const ACT = (() => {
     const run = R.run, still = () => R && R.run === run && $("#aOut"), out = $("#aOut"), mic = $("#aMic");
     const other = REC_OK ? "rec" : "none", why = REC_OK ? T("Телефон не распознаёт речь. Запишите себя и сравните с образцом") : T("Телефон не распознаёт речь.") + " " + HELP.none;
     try {
-      const r = new SR(); R.sr = r; R.busy = true; r.lang = LANG.tag; r.interimResults = false; r.maxAlternatives = 4;
+      const r = new SR(); R.sr = r; R.busy = true; r.lang = LANG.tag; r.interimResults = false; r.maxAlternatives = 10;
       mic.classList.add("on"); out.textContent = T("Слушаю…"); out.className = "mic-out";
       r.onresult = e => {
         if (!still()) return;
@@ -112,27 +112,37 @@ const ACT = (() => {
       r.start();
     } catch (e) { R.busy = false; change(l, other, why); }
   }
-  async function record(l) {
-    if (R.rec) return R.rec.state === "recording" && R.rec.stop();
-    if (R.busy) return; hush();
-    const run = R.run, still = () => R && R.run === run && $("#aOut"), out = $("#aOut"), mic = $("#aMic"); R.busy = true;
+  function record(l) {
+    const run = R.run;
+    tape({ ru: l.ru, who: l.who, out: $("#aOut"), mic: $("#aMic"), still: () => R && R.run === run && $("#aOut"),
+      done: () => { good(); show(); }, deny: () => change(l, "none", T("Микрофон закрыт.") + " " + HELP.none) });
+  }
+  /* записать себя и сравнить с образцом: в роли и в задании «Скажите вслух». Второе нажатие заканчивает запись */
+  let TAPE = null, tapeUrl = "";
+  async function tape({ ru, who, out, mic, still, done, deny, limit = 9000 }) {
+    if (TAPE) return TAPE.rec && TAPE.rec.state === "recording" && TAPE.rec.stop();
+    const me = TAPE = {}; hush(); mineOff();
     let ms;
     try { ms = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch (e) { if (still()) { R.busy = false; change(l, "none", T("Микрофон закрыт.") + " " + HELP.none); } return; }
-    if (!still()) return ms.getTracks().forEach(t => t.stop());
-    const r = new MediaRecorder(ms), bits = []; R.rec = r; r.ondataavailable = e => bits.push(e.data);
-    const stop = setTimeout(() => r.state === "recording" && r.stop(), 9000);
+    catch (e) { if (TAPE === me) { TAPE = null; if (still()) deny(); } return; }
+    if (TAPE !== me || !still()) { if (TAPE === me) TAPE = null; return ms.getTracks().forEach(t => t.stop()); }
+    const r = me.rec = new MediaRecorder(ms), bits = []; r.ondataavailable = e => bits.push(e.data);
+    const stop = setTimeout(() => r.state === "recording" && r.stop(), limit);
     r.onstop = () => {
       clearTimeout(stop); ms.getTracks().forEach(t => t.stop()); mic.classList.remove("on");
-      if (!still()) return; R.rec = null; R.busy = false;
-      if (R.url) URL.revokeObjectURL(R.url); R.url = URL.createObjectURL(new Blob(bits, { type: r.mimeType }));
-      good(); show();
+      if (TAPE !== me) return; TAPE = null; if (!still()) return;
+      if (tapeUrl) URL.revokeObjectURL(tapeUrl); const url = tapeUrl = URL.createObjectURL(new Blob(bits, { type: r.mimeType }));
+      done();
       out.innerHTML = `<span class="act-cmp"><button class="btn" id="aYou">${ICON("sound")} ${T("Вы")}</button><button class="btn" id="aIt">${ICON("sound")} ${T("Образец")}</button></span>`;
-      const sample = () => say(l.ru, false, null, l.who);
-      $("#aYou").onclick = () => { hush(); mineAt(R.url); }; $("#aIt").onclick = () => { mineOff(); sample(); };
-      mineAt(R.url, () => { if (still()) sample(); });
+      const sample = () => say(ru, false, null, who);
+      $("#aYou").onclick = () => { hush(); mineAt(url); }; $("#aIt").onclick = () => { mineOff(); sample(); };
+      mineAt(url, () => { if (still()) sample(); });
     };
     r.start(); mic.classList.add("on"); out.textContent = T("Говорите. Закончили — нажмите ещё раз"); out.className = "mic-out";
+  }
+  function tapeOff() {
+    mineOff(); const t = TAPE; TAPE = null; if (t && t.rec && t.rec.state === "recording") try { t.rec.stop(); } catch (e) {}
+    if (tapeUrl) { URL.revokeObjectURL(tapeUrl); tapeUrl = ""; }
   }
   let own = null;
   const mineOff = () => { if (own) { own.onended = null; own.pause(); own = null; } };
@@ -151,16 +161,15 @@ const ACT = (() => {
     R.body.scrollTop = 0; setGo(T("Готово"), true);
   }
   function quiet() {
-    hush(); mineOff(); if (!R) return;
+    hush(); tapeOff(); if (!R) return;
     if (R.sr) { const r = R.sr; R.sr = null; try { r.abort(); } catch (e) {} }
-    if (R.rec && R.rec.state === "recording") { const r = R.rec; R.rec = null; try { r.stop(); } catch (e) {} }
     R.busy = false;
   }
   return {
-    roles, name, match, open,
+    roles, name, match, open, tape, REC_OK, HELP,
     // нажали нижнюю кнопку: true — ведём диалог дальше, false — роль закончена или пропущена
     next() { if (!R || R.phase !== "play") return false; if (R.skip) { const f = R.skip; hush(); f(); } else commit(); return true; },
-    stop() { if (!R) return; R.run++; quiet(); if (R.url) URL.revokeObjectURL(R.url); R = null; },
+    stop() { tapeOff(); if (!R) return; R.run++; quiet(); R = null; },
     step: u => ({ type: "role", uid: u.id, story: u.story }),
     play(u) { P = { mode: "role", lesson: u.lessons.find(l => l.kind === "story"), steps: [ACT.step(u)], i: 0, correct: 0, total: 0 }; openPlayer(); },
     can: u => !!u.story && isDone(u.id + "-d") && roles(u.story).length > 0,

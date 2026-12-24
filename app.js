@@ -490,7 +490,7 @@ function renderStep() {
     }
     case "speak":
       h = `<div class="kicker">${T("Скажите вслух")}</div><div class="q-ru">${esc(it.ru)}</div><div class="ipa">${reading(it.ru, it.hint)}</div><div class="gap-vi">${esc(it.vi)}</div>${audioBtns(it.ru)}
-        <button class="mic" id="mic" aria-label="${T("Говорить")}">${ICON("mic")}</button><div class="mic-out" id="micOut">${T("Нажмите на микрофон и произнесите фразу")}</div>`;
+        <button class="mic" id="mic" aria-label="${T("Говорить")}">${ICON("mic")}</button><div class="mic-out" id="micOut">${byEar(st) ? ACT.HELP.rec : T("Нажмите на микрофон и произнесите фразу")}</div>`;
       setGo(T("Пропустить"), true); break;
   }
   body.innerHTML = h;
@@ -589,19 +589,30 @@ function matchTap(st, b) {
 
 let REC = null;
 function stopRec() { ACT.stop(); if (REC) { try { REC.abort(); } catch (e) {} REC = null; } }
+// короткое слово и фразу, которую телефон не понял дважды, человек сравнивает с образцом сам
+const byEar = st => ACT.REC_OK && (tooShort(st.item.ru) || st.misses > 1);
+function tapeSpeak(st) {
+  const out = $("#micOut");
+  ACT.tape({ ru: st.item.ru, out, mic: $("#mic"), limit: 5000, still: () => P && P.steps[P.i] === st && document.body.contains(out),
+    done: () => { if (!P.answered) { P.answered = true; P.spoke = (P.spoke || 0) + 1; } setGo(T("Дальше"), true); },
+    deny: () => { out.textContent = T("Микрофон закрыт.") + " " + ACT.HELP.none; setGo(T("Дальше"), true); } });
+}
 function listenSpeak(st) {
-  if (REC || P.answered) return;                       // уже слушаем или фраза уже засчитана
+  if (REC) return;                                     // уже слушаем
+  if (byEar(st)) return tapeSpeak(st);
+  if (P.answered) return;                              // фраза уже засчитана
   const out = $("#micOut"), mic = $("#mic");
   const still = () => P && P.steps[P.i] === st && document.body.contains(out);
+  const miss = t => { st.misses = (st.misses || 0) + 1; out.innerHTML = byEar(st) ? T("Телефон плохо понял, это бывает. Нажмите на микрофон, запишите себя и сравните с образцом.") : t; };
   try {
-    const r = new SR(); REC = r; r.lang = LANG.tag; r.interimResults = false; r.maxAlternatives = 3;
+    const r = new SR(); REC = r; r.lang = LANG.tag; r.interimResults = false; r.maxAlternatives = 10;
     mic.classList.add("on"); out.textContent = T("Слушаю…"); out.className = "mic-out";
     r.onresult = e => {
       if (!still()) return;
       const alts = [...e.results[0]].map(a => a.transcript);
       const { score, heard } = ACT.match(st.item.ru, alts);
       if (score >= 0.7) { beep(true); out.innerHTML = T("Отлично! Услышал: «{0}»", esc(heard)); out.className = "mic-out good"; setGo(T("Дальше"), true); P.answered = true; P.spoke = (P.spoke || 0) + 1; }
-      else { out.innerHTML = T("Услышал: «{0}». Попробуйте ещё раз — медленнее и чётче.", esc(heard)); }
+      else miss(T("Услышал: «{0}». Попробуйте ещё раз — медленнее и чётче.", esc(heard)));
     };
     r.onerror = e => {
       if (!still()) return;
@@ -609,9 +620,10 @@ function listenSpeak(st) {
         // на iPhone в режиме «на экране Домой» распознавание недоступно — больше не предлагаем
         S.speakEx = false; if (e.error === "service-not-allowed") S.noSR = 1; save();
         out.textContent = T("Микрофон недоступен на этом устройстве. Задания на произношение отключены (включить можно в Профиле).");
-      } else out.textContent = e.error === "no-speech" ? T("Ничего не услышал. Нажмите на микрофон и скажите фразу.") : T("Не расслышал. Попробуйте ещё раз.");
+      } else if (e.error !== "aborted") miss(e.error === "no-speech" ? T("Ничего не услышал. Нажмите на микрофон и скажите фразу.") : T("Не расслышал. Попробуйте ещё раз."));
     };
-    r.onend = () => { REC = null; mic.classList.remove("on"); };
+    // бывает, что распознавание молча заканчивает без ответа
+    r.onend = () => { REC = null; mic.classList.remove("on"); if (still() && out.textContent === T("Слушаю…")) miss(T("Ничего не услышал. Нажмите на микрофон и скажите фразу.")); };
     r.start();
   } catch (e) { REC = null; mic.classList.remove("on"); out.textContent = T("Распознавание речи недоступно в этом браузере. Нажмите «Пропустить»."); }
 }

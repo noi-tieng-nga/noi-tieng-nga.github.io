@@ -140,6 +140,7 @@ const TEXT = {
   "Дело в жизни": "Dùng thật ngoài đời",
   "Скопировать фразу": "Sao chép câu tiếng Nga",
   "Скопировано. Вставьте в сообщение": "Đã sao chép. Dán vào tin nhắn là xong",
+  "Телефон плохо понял, это бывает. Нажмите на микрофон, запишите себя и сравните с образцом.": "Máy chưa nghe rõ, chuyện này hay gặp. Hãy chạm micro, ghi âm rồi so sánh với câu mẫu.",
   "Скажите вслух": "Đọc to lên",
   "Говорить": "Nói",
   "Нажмите на микрофон и произнесите фразу": "Chạm vào micro rồi đọc to",

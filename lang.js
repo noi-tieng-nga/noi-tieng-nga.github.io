@@ -26,12 +26,18 @@ const curve = k => `<svg class="tn" viewBox="0 0 28 18" aria-hidden="true"><path
 const heardVi = t => t.toLowerCase().replace(/(\d)[.](?=\d{3})/g, "$1").replace(/(\d+)\s*(?:h|g|:|giờ)\s*(\d+)/g, "$1 giờ $2").replace(/(\d+)\s*h(?![\p{L}])/gu, "$1 giờ")
   .replace(/(\d+)\s*(?:kg|kí|ki)(?![\p{L}])/gu, "$1 ký").replace(/(\d+),5/g, "$1 rưỡi").replace(/(^|\D)(0\d+)/g, (_, a, n) => a + [...n].map(d => VN[d]).join(" "))
   .replace(/\d+/g, n => viWords(+n)).replace(/nghìn/g, "ngàn").replace(/giờ ba mươi(?= |$)/g, "$& rưỡi").replace(/trăm năm mươi/g, "$& rưỡi");
+// по-русски то же самое: «10%», «3:00», «100 руб», «wi-fi». Лишние формы слова сравнению не мешают
+const heardRu = t => t.replace(/%/g, " процентов процента процент").replace(/(\d+):00/g, "$1 часа часов час").replace(/wi-?fi/gi, "вайфай").replace(/(^|\s)руб(?=[.\s]|$)/gi, "$1рублей");
 // подсказка с линией голоса над каждым слогом; в русском курсе это просто строка
 const reading = (text, hint) => {
   if (!VIET) return esc(hint);
   const w = text.trim().split(/\s+/), h = String(hint).trim().split(/\s+/);
   return w.length !== h.length ? esc(hint) : `<span class="mel">${w.map((x, i) => `<span>${curve(toneOf(x))}${esc(h[i])}</span>`).join("")}</span>`;
 };
+// слово в один слог и числа распознавание не узнаёт даже у диктора (проверка tools/test/hear.js): их не оцениваем, а записываем и сравниваем на слух
+const NUMBER = VIET ? /^(?:(?:không|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|mươi|trăm|ngàn|triệu|lẻ|mốt|lăm)(?: |$))+$/
+  : /^(?:(?:ноль|один|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|сорок|девяносто|сто|двести|триста|четыреста|тысяч[аи]?|миллион|[а-я]+(?:дцать|десят)|(?:пять|шесть|семь|восемь|девять)сот)(?: |$))+$/;
+const tooShort = t => { const s = t.toLowerCase().replace(/\u0301/g, "").replace(/ё/g, "е").replace(/[.,!?]/g, "").trim(); return NUMBER.test(s) || (VIET ? !/\s/.test(s) : (s.match(/[аеиоуыэюя]/g) || []).length < 2); };
 const LINES = { ask: "Куда пошёл голос?", hint: "Послушайте и выберите линию голоса" };
 // курс вьетнамского кладём на место русского: дальше приложение одинаковое
 if (VIET) {
