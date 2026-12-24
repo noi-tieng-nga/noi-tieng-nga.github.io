@@ -1,10 +1,10 @@
 /* Роль в диалоге: приложение говорит за одного героя, человек вслух отвечает за другого. Сначала видит русский текст, потом по памяти.
-   ACT.roles(story) — кого можно сыграть; ACT.play(unit) — сыграть отдельно от урока; ACT.pick() — какой диалог предложить на главном.
+   ACT.roles(story) — кого можно сыграть; ACT.play(unit) — сыграть отдельно от урока; ACT.pick(темы) — какой диалог предложить на главном.
    Речь слушает распознавание телефона. Где его нет (iPhone со значка, нет интернета), человек записывает себя и сравнивает с образцом.
    Запись остаётся в памяти страницы и пропадает со следующей репликой. */
 const ACT = (() => {
   // герои диалогов: CAST в stories.js — портрет, голос и имя по-вьетнамски
-  const face = w => ART.face(CAST[w].face), name = w => RU_VIEW ? w : CAST[w].vi;
+  const face = w => ART.face(CAST[w].face), name = w => RU_VIEW && !VIET ? w : CAST[w].vi;
   function roles(s) {
     const n = {}; if (s) s.lines.forEach(l => { if (l.who) n[l.who] = (n[l.who] || 0) + 1; });
     const k = Object.keys(n); return k.length > 1 ? k.filter(x => n[x] > 1) : [];
@@ -13,10 +13,11 @@ const ACT = (() => {
   /* сравнение сказанного с фразой: ударения и ё не важны, имена не считаем — их распознают как попало */
   // телефон пишет услышанные числа цифрами: «100 рублей»
   const ONE = " один два три четыре пять шесть семь восемь девять десять одиннадцать двенадцать тринадцать четырнадцать пятнадцать шестнадцать семнадцать восемнадцать девятнадцать".split(" "), TEN = "  двадцать тридцать сорок пятьдесят шестьдесят семьдесят восемьдесят девяносто".split(" "), HUN = " сто двести триста четыреста пятьсот шестьсот семьсот восемьсот девятьсот".split(" ");
-  const digits = n => n === 1000 ? "тысяча" : n > 999 ? String(n) : [HUN[n / 100 | 0], n % 100 < 20 ? ONE[n % 100] : TEN[n % 100 / 10 | 0] + " " + ONE[n % 10]].join(" ").trim();
-  const plain = t => norm(t).replace(/(\d) (?=000)/g, "$1").replace(/\d+/g, n => digits(+n)).replace(/[-“”]/g, " ").split(/\s+/).filter(Boolean);
+  const digits = n => n > 999 ? big(n) : [HUN[n / 100 | 0], n % 100 < 20 ? ONE[n % 100] : TEN[n % 100 / 10 | 0] + " " + ONE[n % 10]].join(" ").trim();
+  const big = n => [[1e6, "миллион", "миллиона", "миллионов"], [1e3, "тысяча", "тысячи", "тысяч"]].reduce((o, [d, a, b, c]) => { const k = n / d | 0; n %= d; const w = k % 100 > 10 && k % 100 < 20 ? c : k % 10 === 1 ? a : k % 10 > 1 && k % 10 < 5 ? b : c; return k ? o.concat(k > 1 ? (d === 1e3 ? digits(k).replace(/два$/, "две").replace(/один$/, "одна") : digits(k)) : [], w) : o; }, []).concat(n ? digits(n) : []).join(" ");
+  const plain = t => norm(VIET ? heardVi(t) : t).replace(/(\d) (?=000)/g, "$1").replace(/\d+/g, n => digits(+n)).replace(/[-“”]/g, " ").split(/\s+/).filter(Boolean);
   function match(ru, alts) {
-    const toks = ru.split(/\s+/).map(w => ({ p: plain(w), name: !!CAST[w.replace(/[^А-Яа-яЁё]/g, "")] }));
+    const toks = ru.split(/\s+/).map(w => ({ p: plain(w), name: !!CAST[w.replace(/[^\p{L}]/gu, "")] }));
     let best = { score: 0, heard: alts[0] || "", hit: toks.map(() => false) };
     alts.forEach(a => {
       const h = new Set(plain(a)), hit = toks.map(t => !t.p.length || t.name || t.p.every(x => h.has(x))), need = toks.filter(t => t.p.length && !t.name);
@@ -67,7 +68,7 @@ const ACT = (() => {
   }
   function myLine(l, note) {
     R.tries = 0; R.ok = false; const seen = !R.mem;
-    $("#aMe").innerHTML = `<div class="act-vi">${esc(l.vi)}</div><div class="act-ru" id="aRu" ${seen ? "" : "hidden"}>${l.ru.split(/\s+/).map(w => `<span>${esc(w)}</span>`).join(" ")}</div><div class="ipa" id="aSnd" ${seen ? "" : "hidden"}>${esc(l.hint)}</div>
+    $("#aMe").innerHTML = `<div class="act-vi">${esc(l.vi)}</div><div class="act-ru" id="aRu" ${seen ? "" : "hidden"}>${l.ru.split(/\s+/).map(w => `<span>${esc(w)}</span>`).join(" ")}</div><div class="ipa" id="aSnd" ${seen ? "" : "hidden"}>${reading(l.ru, l.hint)}</div>
       ${seen ? "" : `<button class="link" id="aHint">${T("Подсказка")}</button>`}
       <div class="act-row"><button class="round sm" id="aEar" aria-label="${T("Как это звучит")}" ${seen ? "" : "hidden"}>${ICON("sound")}</button>${R.how === "none" ? "" : `<button class="mic" id="aMic" aria-label="${T("Говорить")}">${ICON("mic")}</button>`}</div>
       <div class="mic-out" id="aOut">${note || HELP[R.how]}</div>`;
@@ -86,7 +87,7 @@ const ACT = (() => {
     const run = R.run, still = () => R && R.run === run && $("#aOut"), out = $("#aOut"), mic = $("#aMic");
     const other = REC_OK ? "rec" : "none", why = REC_OK ? T("Телефон не распознаёт речь. Запишите себя и сравните с образцом") : T("Телефон не распознаёт речь.") + " " + HELP.none;
     try {
-      const r = new SR(); R.sr = r; R.busy = true; r.lang = "ru-RU"; r.interimResults = false; r.maxAlternatives = 4;
+      const r = new SR(); R.sr = r; R.busy = true; r.lang = LANG.tag; r.interimResults = false; r.maxAlternatives = 4;
       mic.classList.add("on"); out.textContent = T("Слушаю…"); out.className = "mic-out";
       r.onresult = e => {
         if (!still()) return;
@@ -164,6 +165,6 @@ const ACT = (() => {
     play(u) { P = { mode: "role", lesson: u.lessons.find(l => l.kind === "story"), steps: [ACT.step(u)], i: 0, correct: 0, total: 0 }; openPlayer(); },
     can: u => !!u.story && isDone(u.id + "-d") && roles(u.story).length > 0,
     // сначала то, что ещё не играли (самое свежее), потом то, что играли давно
-    pick() { const at = u => ((S.role || {})[u.id] || {}).at || 0; return UNITS.filter(u => ACT.can(u)).reverse().sort((a, b) => at(a) - at(b))[0]; }
+    pick(list) { const at = u => ((S.role || {})[u.id] || {}).at || 0; return list.filter(u => ACT.can(u)).reverse().sort((a, b) => at(a) - at(b))[0]; }
   };
 })();

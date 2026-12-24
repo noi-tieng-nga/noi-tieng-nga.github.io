@@ -1,6 +1,6 @@
 // Офлайн-кэш курса. При изменении файлов курса увеличьте версию.
-const CACHE = "rus-v8";
-const FILES = ["./", "index.html", "style.css", "text.js", "icons.js", "art.js", "voice.js", "course.js", "stories.js", "vox.js", "act.js", "app.js", "pwa.js", "icon.svg", "icons/r-192.png", "icons/r-512.png", "icons/r-mask-512.png", "icons/r-apple-180.png", "manifest.webmanifest"];
+const CACHE = "rus-v9";
+const FILES = ["./", "index.html", "style.css", "text.js", "icons.js", "art.js", "voice.js", "course.js", "numbers.js", "stories.js", "vi-course.js", "vi-numbers.js", "vi-stories.js", "lang.js", "vox.js", "act.js", "photo.js", "app.js", "pwa.js", "icon.svg", "icons/r-192.png", "icons/r-512.png", "icons/r-mask-512.png", "icons/r-apple-180.png", "manifest.webmanifest", "manifest-ru.webmanifest", "icon-vi.svg", "icons/v-192.png", "icons/v-512.png", "icons/v-mask-512.png", "icons/v-apple-180.png"];
 
 // Картинки меняются редко, поэтому лежат отдельно и при обновлении приложения заново не качаются. Поменяли картинку — увеличьте версию.
 const ART = "rus-img-1";
@@ -19,6 +19,11 @@ self.addEventListener("activate", e => {
 // или её нет — отдаём из кэша, чтобы приложение не «висело» при плохом интернете.
 self.addEventListener("fetch", e => {
   const req = e.request;
+  // «Поделиться» снимком из галереи или мессенджера: кладём его в кэш и открываем приложение, дальше photo.js
+  if (req.method === "POST" && new URL(req.url).searchParams.has("share")) return e.respondWith((async () => {
+    try { const f = (await req.formData()).get("img"); if (f && f.size) await (await caches.open("rus-share")).put("shared", new Response(f, { headers: { "Content-Type": f.type || "image/jpeg" } })); } catch (x) {}
+    return Response.redirect("./?shared", 303);
+  })());
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
   if (/\/img\/[^/]+\.webp$/.test(new URL(req.url).pathname)) return e.respondWith(caches.match(req, { ignoreSearch: true }).then(r => r || fetch(req)));
   if (/\/voice\/.+\.mp3$/.test(new URL(req.url).pathname)) return e.respondWith(caches.open(VOICE).then(c => c.match(req, { ignoreSearch: true }).then(r => r || fetch(req).then(n => { if (n.ok) c.put(req, n.clone()); return n; }))));

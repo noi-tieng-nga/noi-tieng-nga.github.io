@@ -1,7 +1,7 @@
 /* Живой голос вместо голоса телефона. Слова, фразы и истории записаны заранее (папка voice, список — voice.js).
    VOX.say(["Привет!"], { slow, rate, who }, onLine, fail) — true, если запись есть; fail() — если не загрузилась. */
 const VOX = (() => {
-  const MAIN = "s", SLOW = .74, KEEP = 60;
+  const MAIN = LANG.main, SLOW = .74, KEEP = 60;
   const norm = t => String(t).replace(/\u0301/g, "").replace(/\s+/g, " ").trim().toLowerCase().replace(/[.]+$/, "").trim();
   // имя файла считается из текста; так же его считает скрипт записи
   const hash = s => { let x = 0x811c9dc5; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 0x01000193) >>> 0; return x.toString(36).padStart(7, "0"); };
