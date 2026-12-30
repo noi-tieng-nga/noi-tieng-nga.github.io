@@ -51,7 +51,7 @@ const ACC = (() => {
   // карточка входа: why объясняет, зачем он здесь нужен
   const card = why => `<div class="card acc" id="acc"><h2>${T("Войдите в аккаунт")}</h2><p class="muted">${why}</p>
     ${(MY === "ru" ? ["yandex", "google"] : ["google", "yandex"]).filter(can).map(k => k === "google" ? `<div id="accG"></div>` : `<button class="btn" id="accY">${T("Войти через Яндекс")}</button>`).join("")}
-    <div id="accT"></div><p id="accSay" role="status">${err}</p><p class="muted small">${T("Мы храним почту, прогресс и сколько минут осталось. Разговоры и снимки не храним. Аккаунт можно удалить в профиле.")} <a href="privacy.html" target="_blank" rel="noopener">${T("Подробнее о данных")}</a></p></div>`;
+    <div id="accT"></div><p id="accSay" role="status">${err}</p><p class="muted small">${T("Мы храним почту, прогресс и сколько минут осталось. Снимки и звук не храним, сообщения только до доставки. Аккаунт можно удалить в профиле.")} <a href="privacy.html" target="_blank" rel="noopener">${T("Подробнее о данных")}</a></p></div>`;
   function bind(after) {
     if (!$("#acc")) return; err = "";
     if ($("#accY")) $("#accY").onclick = () => { if (!busy) BY.yandex(t => login("yandex", t, $("#accT"), after)); };
@@ -130,7 +130,7 @@ const ACC = (() => {
     bind(() => render()); if (!$("#accOut")) return;
     NET.call("GET", "/api/me").then(x => { if (!$("#accMail")) return; $("#accMail").textContent = x.email || T("Вы вошли"); $("#accLeft").textContent = T("Осталось: {0} мин разговора, {1} снимков", Math.ceil(x.speech / 60), x.photo) + (x.until ? ". " + T("Оплачено до {0}", new Date(x.until).toLocaleDateString(MY)) : ""); }, e => { if (e.kind === "auth" && S.tab === "me") render(); });
     const leave = () => { NET.enter(""); lsDel(syncKey()); clearTimeout(timer); render(); };
-    $("#accOut").onclick = async () => { await TALK.hang(); await sync(); await NET.call("POST", "/api/logout").catch(() => {}); leave(); };
+    $("#accOut").onclick = async () => { TALK.drop(); await sync(); await NET.call("POST", "/api/logout").catch(() => {}); leave(); };
     $("#accDel").onclick = () => { if (confirm(T("Удалить аккаунт? Почта и прогресс в нём сотрутся, это нельзя отменить. Прогресс на этом телефоне останется."))) NET.call("DELETE", "/api/me").then(leave, () => toast(T("Нет связи. Проверьте интернет и попробуйте ещё раз."))); };
   }
   return { BY, card, bind, back, sync, touch, merge, place, mine, bindMe };

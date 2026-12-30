@@ -1,20 +1,23 @@
 /* Связь с комнатой по QR (server/room.js): общая для хозяина (talk.js) и гостя (guest.js).
-   Пропала сеть: соединяемся снова сами. Фраза, про которую собеседник не ответил «дошла», отправляется ещё раз. */
+   Пропала сеть: соединяемся снова сами. Фраза, про которую комната не ответила «у меня» (kept), лежит на телефоне и отправляется снова, даже после перезапуска. */
 const ROOM = (() => {
   const LANGS = ["ru", "vi", "en"], WAITS = [500, 1500, 4000, 8000, 15000];
   // метку ?demo несём с собой только на своём компьютере
   const link = code => { const u = new URL("room.html", location.href); u.search = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? location.search : ""; u.hash = code; return u.href; };
 
   /* key: "k.<ключ входа>" у хозяина, "g.<номер>" у гостя. on(что, данные):
-     link (есть ли связь с комнатой), hi и peer (собеседник: on, lang), say (фраза), now (говорит), left (остаток), bye (комнаты больше нет: why) */
+     link (есть ли связь с комнатой), hi и peer (собеседник: on, lang), in (гость вошёл), busy (его место занято), say (фраза), now (говорит), left (остаток), bye (комнаты больше нет: why) */
   function join(code, key, on) {
-    let ws, dead = false, tries = 0, beat, timer, heard = 0, ask = null; const wait = new Map(), had = new Set(), texts = new Map();
+    let ws, dead = false, tries = 0, beat, timer, heard = 0, ask = null; const had = new Set(), texts = new Map(), OUT = "r1_out:" + key[0] + ":" + code;
+    let wait = new Map(); try { wait = new Map(JSON.parse(localStorage.getItem(OUT) || "[]").map(o => [o.id, o])); } catch (e) {}
+    const hold = () => { try { wait.size ? localStorage.setItem(OUT, JSON.stringify([...wait.values()])) : localStorage.removeItem(OUT); } catch (e) {} }, sent = id => { if (wait.delete(id)) hold(); };
     const raw = x => { if (!ws || ws.readyState !== 1) return false; ws.send(typeof x === "string" ? x : JSON.stringify(x)); return true; };
     const answer = (ok, x) => { const a = ask; ask = null; if (!a) return; clearTimeout(a.t); ok ? a.ok(x) : a.no(NET.fail(x)); };
     // ответ на написанное: перевод или почему не вышло. Без id: связь пропала, отвечаем всем
     const wrote = (id, o) => { for (const [k, a] of [...texts]) if (id === undefined || k === id) { texts.delete(k); clearTimeout(a.t); o ? a.ok(o) : a.no(NET.fail("net")); } };
     const stop = () => { wrote(); dead = true; clearInterval(beat); clearTimeout(timer); answer(false, "net"); if (ws) { ws.onclose = ws.onmessage = null; try { ws.close(); } catch (e) {} } removeEventListener("online", now); document.removeEventListener("visibilitychange", back); };
-    const bye = why => { if (!dead) { stop(); on("bye", { why }); } };
+    const bye = why => { if (dead) return; stop(); if (["gone", "closed", "old"].includes(why)) { wait.clear(); hold(); } on("bye", { why }); };
+    const here = () => raw({ t: "here", on: document.hidden ? 0 : 1 });   // не смотрит в комнату: пусть комната пришлёт уведомление
     function open() {
       if (dead) return; clearTimeout(timer);
       const me = ws = new WebSocket((NET.api || location.origin).replace(/^http/, "ws") + "/api/room/" + code, ["noi", key]); heard = Date.now();
@@ -23,14 +26,16 @@ const ROOM = (() => {
         let o; try { o = JSON.parse(e.data); } catch (x) { return; }
         if (o.t === "bye") return bye(o.why);
         if (o.t === "hi") { tries = 0; on("link", true); }
-        if (o.t === "hi" || o.t === "peer") { on(o.t, o); if (o.on) wait.forEach(raw); }
-        else if (o.t === "got") wait.delete(o.id);
+        if (o.t === "in" || (o.t === "hi" && key[0] === "k")) { if (document.hidden) here(); wait.forEach(raw); }
+        if (o.t === "hi" || o.t === "peer" || o.t === "in" || o.t === "busy") on(o.t, o);
+        else if (o.t === "got" || o.t === "kept") sent(o.id);
         else if (o.t === "text") { const a = texts.get(o.id); if (o.no && a) { texts.delete(o.id); clearTimeout(a.t); a.no(NET.fail(o.no)); } else if (typeof o.to === "string") wrote(o.id, o); }
         else if (o.t === "pass") answer(true, o); else if (o.t === "no") answer(false, o.kind);
         else if (o.t === "say") {
           if (!/^[\w-]{1,40}$/.test(o.id) || !LANGS.includes(o.from) || !LANGS.includes(o.tl) || typeof o.text !== "string" || typeof o.to !== "string") return;   // всё это писал чужой телефон
-          raw({ t: "got", id: o.id }); const re = typeof o.re === "string" && /^[\w-]{1,40}$/.test(o.re) ? { re: o.re } : {};
+          const re = typeof o.re === "string" && /^[\w-]{1,40}$/.test(o.re) ? { re: o.re } : {};
           if (!had.has(o.id)) { had.add(o.id); on("say", { id: o.id, from: o.from, tl: o.tl, text: o.text, to: o.to, ...(o.w ? { w: 1 } : {}), ...re }); }
+          raw({ t: "got", id: o.id });   // сначала записали у себя, потом комната её сотрёт
         } else if (o.t === "now" || o.t === "left") on(o.t, o);
       };
       me.onclose = e => {
@@ -38,7 +43,7 @@ const ROOM = (() => {
         answer(false, "net"); wrote(); on("link", false); timer = setTimeout(open, WAITS[Math.min(tries++, WAITS.length - 1)]);
       };
     }
-    const now = () => { if (!dead && (!ws || ws.readyState > 1)) { tries = 0; open(); } }, back = () => { if (!document.hidden) now(); };
+    const now = () => { if (!dead && (!ws || ws.readyState > 1)) { tries = 0; open(); } }, back = () => { here(); if (!document.hidden) now(); };
     beat = setInterval(() => {
       if (!ws || ws.readyState !== 1) return;
       if (Date.now() - heard > 45000) { const old = ws; old.onclose = old.onmessage = null; try { old.close(); } catch (e) {} answer(false, "net"); wrote(); on("link", false); return open(); }   // связь есть только на вид
@@ -47,9 +52,11 @@ const ROOM = (() => {
     addEventListener("online", now); document.addEventListener("visibilitychange", back); open();
     return {
       stop, tell: raw,
-      say: x => { const o = { t: "say", id: String(x.id), from: x.from, tl: x.tl, text: x.text, to: x.to, ...(x.w ? { w: 1 } : {}), ...(x.re ? { re: x.re } : {}) }; wait.set(o.id, o); raw(o); },
-      // перевести написанное: вернёт { from, tl, text, to }
-      write: (id, text) => new Promise((ok, no) => { if (!raw({ t: "text", id, text })) return no(NET.fail("net")); texts.set(id, { ok, no, t: setTimeout(() => { texts.delete(id); no(NET.fail("busy")); }, 20000) }); }),
+      say: x => { const o = { t: "say", id: String(x.id), from: x.from, tl: x.tl, text: x.text, to: x.to, ...(x.w ? { w: 1 } : {}), ...(x.re ? { re: x.re } : {}) }; wait.set(o.id, o); hold(); raw(o); },
+      // гость занимает место. take: забрать его у другого браузера
+      enter: (lang, take) => raw({ t: "lang", lang, ...(take ? { take: 1 } : {}) }),
+      // перевести написанное: вернёт { from, tl, text, to }. ctx: прежние фразы, чтобы перевод понял, о чём речь
+      write: (id, text, ctx) => new Promise((ok, no) => { if (!raw({ t: "text", id, text, ctx })) return no(NET.fail("net")); texts.set(id, { ok, no, t: setTimeout(() => { texts.delete(id); no(NET.fail("busy")); }, 25000) }); }),
       // пропуск на речь за счёт хозяина (только гостю)
       pass: { get: () => new Promise((ok, no) => { if (!raw({ t: "pass" })) return no(NET.fail("net")); answer(false, "net"); ask = { ok, no, t: setTimeout(() => answer(false, "net"), 12000) }; }), done: async () => { raw({ t: "done" }); } },
     };
@@ -91,5 +98,30 @@ const ROOM = (() => {
     if (at < 0) return list.some(z => String(z.id) === re) ? list : [...list, { ...y, id: re }];
     return list.map((z, i) => i === at ? { ...z, ...y, id: z.id, e: 1 } : z);
   }
-  return { LANGS, link, join, pen, amend, edit: (id, text) => box && !box.hidden && box.start(id, text) };
+  // последние фразы до фразы id (или до конца): что нужно переводчику, чтобы понять новую
+  const before = (list, my, id) => { const at = id ? list.findIndex(x => String(x.id) === id) : -1; return (at < 0 ? list : list.slice(0, at)).slice(-8).map(x => ({ me: x.from === my ? 1 : 0, text: String(x.text).slice(0, 200) })); };
+
+  /* Оригинал под переводом: в ленте виден перевод, исходные слова раскрываются кнопкой. Что открыто, помним до закрытия страницы */
+  const opened = new Set();
+  const orig = (x, html) => `<div class="tk-o"><div>${html}</div></div>`, isOpen = x => opened.has(String(x.id)) ? "orig" : "";
+  const origBtn = (x, short, name) => `<button class="ph-s tk-ob" data-orig aria-expanded="${opened.has(String(x.id))}" aria-label="${name}"><i>${short}</i>${name}</button>`;
+  function origBind() {
+    document.querySelectorAll("#app [data-orig]").forEach(b => b.onclick = () => { const i = b.closest(".tk-i"), on = i.classList.toggle("orig"); on ? opened.add(i.dataset.id) : opened.delete(i.dataset.id); b.setAttribute("aria-expanded", on); });
+  }
+
+  /* Уведомления о новых сообщениях (sw.js, server/push.js). На iPhone браузер даёт их только приложению с экрана «Домой», тогда can() ложно и мы о них не спрашиваем */
+  const bell = (() => {
+    const can = () => "Notification" in window && "PushManager" in window && "serviceWorker" in navigator, un64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+    const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); let end = "", got = null;
+    async function take(key) {
+      await navigator.serviceWorker.register("sw.js"); const reg = await navigator.serviceWorker.ready; let s = await reg.pushManager.getSubscription();
+      if (s && s.options.applicationServerKey && b64(s.options.applicationServerKey) !== key) { await s.unsubscribe(); s = null; }
+      s = s || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: un64(key) }); const j = s.toJSON(); end = j.endpoint; return { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth };
+    }
+    const state = () => !can() ? "" : Notification.permission;   // "": нельзя, default: ещё не спрашивали, granted, denied
+    // сообщаем комнате адрес этого телефона
+    const sync = async (link, key) => { if (state() !== "granted" || !key) return false; try { link.tell({ t: "sub", sub: await (got = got || take(key)) }); return true; } catch (e) { got = null; return false; } };
+    return { state, sync, ask: async () => { try { return await Notification.requestPermission() === "granted"; } catch (e) { return false; } }, off: link => { if (end) link.tell({ t: "sub", off: end }); } };
+  })();
+  return { LANGS, link, join, pen, amend, before, orig, isOpen, origBtn, origBind, bell, edit: (id, text) => box && !box.hidden && box.start(id, text) };
 })();

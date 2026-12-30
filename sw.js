@@ -1,5 +1,5 @@
 // Офлайн-кэш курса. При изменении файлов курса увеличьте версию.
-const CACHE = "rus-v22";
+const CACHE = "rus-v23";
 const FILES = ["./", "index.html", "style.css", "text.js", "icons.js", "art.js", "character.js", "soft.js", "voice.js", "course.js", "numbers.js", "stories.js", "vi-course.js", "vi-numbers.js", "vi-stories.js", "lang.js", "vox.js", "sfx.js", "facts.js", "joy.js", "pal.js", "act.js", "photo.js", "net.js", "account.js", "mic.js", "live.js", "qr.js", "room.js", "talk.js", "app.js", "pwa.js", "icons/a-48.png", "icons/a-192.png", "icons/a-512.png", "icons/a-mask-512.png", "icons/a-apple-180.png", "manifest.webmanifest", "manifest-ru.webmanifest"];
 
 // Картинки меняются редко, поэтому лежат отдельно и при обновлении приложения заново не качаются. Поменяли картинку — увеличьте версию.
@@ -36,4 +36,25 @@ self.addEventListener("fetch", e => {
       if (!done) { done = true; clearTimeout(timer); resolve(r); }
     }).catch(() => fromCache().then(r => { if (!done) { done = true; clearTimeout(timer); resolve(r || Response.error()); } }));
   }));
+});
+
+// Уведомление из комнаты (server/push.js): внутри { room, host, l }. Текста сообщения там нет, он ждёт в самой комнате
+const NEWS = { ru: ["Новое сообщение", "Нажмите, чтобы открыть разговор"], vi: ["Tin nhắn mới", "Bấm để mở cuộc nói chuyện"], en: ["New message", "Tap to open the conversation"] };
+const isRoom = u => /\/room\.html$/.test(new URL(u).pathname), pages = () => self.clients.matchAll({ type: "window", includeUncontrolled: true });
+self.addEventListener("push", e => {
+  e.waitUntil((async () => {
+    let o = {}; try { o = e.data.json(); } catch (x) {} if (!/^[\w-]{20}$/.test(o.room)) o = {};
+    const [title, body] = NEWS[o.l] || NEWS.en;
+    await self.registration.showNotification(title, { body, icon: "icons/a-192.png", badge: "icons/a-48.png", tag: "room-" + (o.room || ""), renotify: true, lang: o.l, data: { room: o.room || "", host: o.host ? 1 : 0 } });
+  })());
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close(); const { room = "", host } = e.notification.data || {};
+  e.waitUntil((async () => {
+    const all = await pages();
+    // гостю: страница этой комнаты, хозяину: приложение, где бы оно ни стояло
+    const page = all.find(c => host ? !isRoom(c.url) && !/\/privacy\.html$/.test(new URL(c.url).pathname) : isRoom(c.url) && new URL(c.url).hash === "#" + room);
+    if (page) { if (host && room) page.postMessage({ room }); return page.focus(); }
+    return self.clients.openWindow(new URL(host ? "./?room=" + room : room ? "room.html#" + room : "./", self.registration.scope).href);
+  })());
 });

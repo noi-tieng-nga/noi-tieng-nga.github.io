@@ -1006,7 +1006,7 @@ function meView() {
   $("#sName").onchange = e => { const v = cleanName(e.target.value); if (v) { PEOPLE[ME].name = v; keepPeople(); } meView(); };
   $("#bDel").onclick = () => {
     if (!confirm(T("Удалить профиль «{0}» вместе со всем прогрессом? Это нельзя отменить.", name))) return;
-    lsDel(stateKey()); lsDel(partKey()); ["r1_talk:", "r1_in:", "r1_sync:", "r1_room:"].forEach(k => lsDel(k + ME)); delete PEOPLE[ME]; keepPeople(); logout();
+    lsDel(stateKey()); lsDel(partKey()); ["r1_talk:", "r1_in:", "r1_sync:", "r1_room:", "r1_rooms:"].forEach(k => lsDel(k + ME)); Object.keys(localStorage).filter(k => k.startsWith("r1_rl:" + ME + ":")).forEach(lsDel); delete PEOPLE[ME]; keepPeople(); logout();
   };
   $("#bOut").onclick = logout;
 }
@@ -1093,7 +1093,7 @@ function enter(who) {
   lsSet(ME_KEY, who); if (PEOPLE[who].l !== MY || (!VIET && !PEOPLE[who].f !== MAN)) return location.reload();   // другой курс или другой род: надписи и уроки собираются заново
   ME = who; S = load(); topUp();
   $("#login").hidden = true; $("#login").innerHTML = ""; document.body.classList.remove("in-login");
-  S.tab = "home"; save(); render(); warm(); window.scrollTo(0, 0); PHOTO.shared(); ACC.sync();
+  S.tab = "home"; save(); render(); warm(); window.scrollTo(0, 0); PHOTO.shared(); ACC.sync(); TALK.arrive();
 }
 function logout() { TALK.leave(); TALK.drop(); lsDel(ME_KEY); S = fresh(); showLogin(); }
 
@@ -1114,7 +1114,7 @@ function depth() {
   const m = $("#modal").hidden ? 0 : 1;
   if (!$("#login").hidden) return m + (!LG || LG.step === "who" || LG.step === "get" ? 0 : 1);
   if (!ME) return m;
-  return m + ($("#player").hidden ? 0 : 1) + (S.tab === "home" ? (allUnits ? 1 : 0) : INNER[S.tab] ? 2 : 1);
+  return m + ($("#player").hidden ? 0 : 1) + (S.tab === "home" ? (allUnits ? 1 : 0) : INNER[S.tab] || (S.tab === "talk" && TALK.deep) ? 2 : 1);
 }
 function closeTop() {
   const tap = q => { const b = $(q); if (b) b.click(); };
@@ -1122,6 +1122,7 @@ function closeTop() {
   if (!$("#login").hidden) return tap("#lgBack");
   if (!$("#player").hidden) return tap("#pClose");
   if (S.tab === "home") { allUnits = false; homeView(); return scrollTo(0, 0); }
+  if (S.tab === "talk" && TALK.deep) return TALK.up();   // из комнаты в список комнат
   glide(INNER[S.tab] || "home");
 }
 function backSync() {
@@ -1178,7 +1179,7 @@ document.addEventListener("keydown", e => {
     showLogin(get ? "get" : "who"); if (go) toNew(); return;
   }
   ME = who; S = load(); topUp();
-  render(); warm(); PHOTO.shared(); ACC.back(); ACC.sync();
+  render(); warm(); PHOTO.shared(); ACC.back(); ACC.sync(); TALK.arrive();
   if (get) PWA.sheet();
 })();
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));

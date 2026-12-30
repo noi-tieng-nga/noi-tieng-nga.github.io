@@ -24,6 +24,7 @@ const ICON = (() => {
     slow: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l-3 2"/>',
     edit: '<path d="M5 19l1-4L16 5l3 3L9 18z"/>',
     send: '<path d="M12 20V5M6 11l6-6 6 6"/>',
+    more: '<circle cx="5" cy="12" r="1.200" fill="currentColor"/><circle cx="12" cy="12" r="1.200" fill="currentColor"/><circle cx="19" cy="12" r="1.200" fill="currentColor"/>',
     back: '<path d="M15 5l-7 7 7 7"/>',
     camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
     image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.500" cy="10" r="1.500"/><path d="M21 16l-5-5-8 8"/>',
