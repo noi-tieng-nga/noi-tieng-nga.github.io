@@ -67,7 +67,7 @@ const LESSON = Object.fromEntries(LESSONS.map(l => [l.id, l]));
 // Профиль человек создаёт сам, без регистрации. Имя и прогресс лежат только на этом телефоне и никуда не уходят
 const PEOPLE = {}, PEOPLE_KEY = "r1_people", ME_KEY = "r1_me";
 const DEF = { done: {}, srs: {}, xp: 0, streak: 0, best: 0, lastDay: "", day: "", dayXp: 0, goal: 30, rate: 0.9, voice: "",
-  auto: true, sound: true, speakEx: true, unlockAll: false, seenIntro: false, tab: "home", open: "", updatedAt: 0,
+  mine: {}, auto: true, sound: true, speakEx: true, unlockAll: false, seenIntro: false, tab: "home", open: "", updatedAt: 0,
   newDay: "", newIds: [], newPerDay: 2, track: 0 };
 const fresh = () => JSON.parse(JSON.stringify(DEF));
 let ME = null, S = fresh();
@@ -78,12 +78,39 @@ const cleanName = s => String(s || "").replace(/[<>&"'`]/g, "").replace(/\s+/g, 
 const keepPeople = () => lsSet(PEOPLE_KEY, JSON.stringify(PEOPLE));
 try { Object.entries(JSON.parse(lsGet(PEOPLE_KEY) || "{}")).forEach(([k, p]) => { if (/^u\d+$/.test(k) && p && cleanName(p.name)) PEOPLE[k] = { name: cleanName(p.name), f: !!p.f, l: p.l === "ru" ? "ru" : "vi" }; }); } catch (e) {}
 const stateKey = () => "r1_state:" + ME;
-const revive = raw => Object.assign(fresh(), raw);
+// «Мои фразы»: человек сохранил их из переводчика или с фото. S.mine: ключ → [текст на языке, который учат, на родном, когда]
+const MINE_LEN = 90, clean = s => String(s || "").replace(/[|{}~]/g, " ").replace(/\s+/g, " ").trim();
+const mineList = () => Object.entries(S.mine).sort((a, b) => b[1][2] - a[1][2]).map(([k]) => ITEMS.get(k)).filter(Boolean);
+const mineItem = (k, [ru, vi]) => ({ k, t: "p", ru, hint: "", vi, u: "mine" });
+function revive(raw) {
+  const s = Object.assign(fresh(), raw), own = {};
+  // файл с копией мог быть испорчен: берём только то, что похоже на фразу
+  Object.entries(s.mine || {}).forEach(([k, x]) => { if (k.startsWith("m:") && Array.isArray(x) && clean(x[0]) && clean(x[1])) own[k] = [clean(x[0]), clean(x[1]), +x[2] || 0]; });
+  s.mine = own;
+  [...ITEMS.keys()].forEach(k => { if (k[0] === "m") ITEMS.delete(k); });   // фразы прошлого профиля
+  Object.entries(own).forEach(([k, x]) => ITEMS.set(k, mineItem(k, x)));
+  return s;
+}
+// такая фраза уже есть в курсе: учим её оттуда, с подсказкой и диктором
+const mineKey = ru => ["p:", "w:", "m:"].map(t => t + norm(ru)).find(k => ITEMS.has(k)) || "m:" + norm(ru);
+function learnPhrase(ru, vi) {
+  ru = clean(ru); vi = clean(vi); const k = mineKey(ru); if (!norm(ru) || !vi || S.srs[k]) return;
+  if (!ITEMS.has(k)) { S.mine[k] = [ru, vi, Date.now()]; ITEMS.set(k, mineItem(k, S.mine[k])); }
+  S.srs[k] = { s: 0, due: Date.now(), l: 0, n: 1 }; save();
+}
+function dropPhrase(k) { delete S.mine[k]; delete S.srs[k]; ITEMS.delete(k); save(); }
+// кнопка «Учить» под переводом: a и b это языки текста и перевода. Длинное не учим, такую карточку не запомнить
+function learnBtn(a, text, b, to) {
+  const own = VIET ? "vi" : "ru", [ru, vi] = a === own ? [text, to] : [to, text];
+  if (![a, b].includes(own) || ![a, b].includes(MY) || !norm(ru) || clean(ru).length > MINE_LEN) return "";
+  const on = !!S.srs[mineKey(ru)];
+  return `<button class="ph-s" data-learn="${esc(clean(ru))}" data-vi="${esc(clean(vi))}" ${on ? "disabled" : ""}>${ICON(on ? "check" : "book")}${on ? T("Уже в повторении") : T("Учить")}</button>`;
+}
 function load() {
   try { const raw = lsGet(stateKey()); if (raw) return revive(JSON.parse(raw)); } catch (e) {}
   return fresh();
 }
-function save() { S.updatedAt = Date.now(); lsSet(stateKey(), JSON.stringify(S)); }
+function save() { S.updatedAt = Date.now(); lsSet(stateKey(), JSON.stringify(S)); ACC.touch(); }
 
 function streakNow() {
   if (!S.lastDay) return 0;
@@ -116,6 +143,7 @@ function dueItems() {
 }
 const learnedCount = t => Object.entries(S.srs).filter(([k, r]) => k[0] === t && r.s >= 2).length;
 const seenCount = t => Object.keys(S.srs).filter(k => k[0] === t).length;
+const seenAll = () => seenCount("w") + seenCount("p") + seenCount("m");
 
 /* ========== unlocking ========== */
 const isDone = id => !!S.done[id];
@@ -128,8 +156,11 @@ const nextLesson = () => LESSONS.find(l => l.u.track === S.track && unlocked(l) 
 
 /* ========== темп: сначала повторение, потом немного нового ========== */
 const REVIEW_FIRST = 5;
+const REVIEW_MAX = 25, TAIL_MAX = 25;   // порция повторения не больше 25; если ждёт больше 25, новый урок один в день
+const batchOf = n => Math.min(n, REVIEW_MAX);
 const newToday = () => S.newDay === today() ? S.newIds.length : 0;
-const limitHit = () => !S.unlockAll && newToday() >= S.newPerDay;
+const newLimit = () => dueItems().length > TAIL_MAX ? 1 : S.newPerDay;
+const limitHit = () => !S.unlockAll && newToday() >= newLimit();
 function countNew(id) {
   if (S.newDay !== today()) { S.newDay = today(); S.newIds = []; }
   if (!S.newIds.includes(id)) S.newIds.push(id);
@@ -218,7 +249,9 @@ function distract(item, field, pool, n = 3) {
 }
 function mkChoice(item, mode) {
   const field = mode === "vi2ru" ? "ru" : "vi";
-  const pool = item.t === "w" ? ALL_WORDS : ALL_PHRASES;
+  // своя фраза бывает длинной: варианты берём похожей длины, иначе ответ виден сразу
+  const far = x => Math.abs(x[field].length - item[field].length);
+  const pool = item.u === "mine" ? [...mineList(), ...ALL_PHRASES].sort((a, b) => far(a) - far(b)).slice(0, 12) : item.t === "w" ? ALL_WORDS : ALL_PHRASES;
   let d = distract(item, field, pool.filter(x => x.u === item.u));
   if (d.length < 3) d = d.concat(distract(item, field, pool).filter(v => !d.includes(v))).slice(0, 3);
   return { type: "choice", mode, item, options: shuffle([item[field], ...d]), answer: item[field] };
@@ -286,7 +319,8 @@ const reshuffle = st => {
   return { ...st };
 };
 // собрать из плиток можно только фразу из двух слов и длиннее, короткую выбираем
-const mkSay = p => tokens(p.ru).length > 1 ? mkTiles(p, "vi") : mkChoice(p, "vi2ru");
+const byTiles = p => { const n = tokens(p.ru).length; return n > 1 && n < 10; };   // десять плиток и больше неудобно собирать на телефоне
+const mkSay = p => byTiles(p) ? mkTiles(p, "vi") : mkChoice(p, "vi2ru");
 function buildLesson(l) {
   const u = l.u, steps = [], list = l.items || [];
   if (l.kind === "phrases" && l.first) (u.tips || []).forEach(b => steps.push({ type: "theory", block: b }));
@@ -345,7 +379,7 @@ function buildReview(items) {
     const st = s <= 1 ? mkChoice(it, half ? "ru2vi" : "audio")
       : it.t === "w" ? mkChoice(it, half ? "vi2ru" : "audio")
       : s > 2 && half ? mkReflex({ item: it })
-      : s > 3 && tokens(it.ru).length > 1 ? mkTiles(it, "audio") : mkSay(it);
+      : s > 3 && byTiles(it) ? mkTiles(it, "audio") : mkSay(it);
     st.srsKey = it.k;
     return (S.srs[it.k] || {}).n ? [mkIntro(it), st] : [st];
   });
@@ -376,7 +410,7 @@ function startReview(force) {
   let items = dueItems();
   if (!items.length && force) items = Object.entries(S.srs).filter(([k]) => ITEMS.has(k)).sort((a, b) => a[1].due - b[1].due).map(([k]) => ITEMS.get(k));
   const extra = !dueItems().length;   // тренировка сверх расписания — опыта меньше
-  items = items.slice(0, 15);
+  items = items.slice(0, extra ? 15 : batchOf(items.length));
   if (!items.length) return;
   P = { mode: "review", extra, steps: buildReview(shuffle(items)), i: 0, correct: 0, total: 0 };
   openPlayer();
@@ -392,7 +426,7 @@ function closePlayer() {
   $("#player").hidden = true; $("#pAlt").hidden = true; document.body.classList.remove("in-player");
   stopRec();
   hush();
-  P = null; render();
+  P = null; render(); ACC.sync();
 }
 function setGo(text, enabled) { const g = $("#go"); g.textContent = text; g.disabled = !enabled; }
 function audioBtns(text, who) {
@@ -688,14 +722,14 @@ function goClick() {
 function finish() {
   if (P.mode === "role") {
     const xp = (P.spoke || 0) * 2;
-    if (xp) { addXp(xp); toast(T("+{0} опыта", xp)); }
+    if (xp) { addXp(xp); toast(T("+{0} очков", xp)); }
     return closePlayer();
   }
   const l = P.lesson, pct = P.total ? Math.round(P.correct / P.total * 100) : 100, again = !!l && isDone(l.id);
   let xp = 5 + P.correct + (P.spoke || 0) * 2 + (pct === 100 && P.total >= 5 && !again ? 10 : 0), title, sub;
   if (!l) {
     title = T("Повторение завершено"); sub = T("Правильно с первого раза: {0} из {1}. Слова, которые вы помните, вернутся реже, а забытые завтра.", P.correct, P.total);
-    if (P.extra) { xp = Math.max(2, Math.round(xp / 3)); sub += " " + T("Это была тренировка сверх расписания, опыта за неё меньше."); }
+    if (P.extra) { xp = Math.max(2, Math.round(xp / 3)); sub += " " + T("Это была тренировка сверх расписания, очков за неё меньше."); }
   } else {
     lsDel(partKey());
     const topic = !again && l === l.u.lessons[l.u.lessons.length - 1];
@@ -705,7 +739,7 @@ function finish() {
     title = topic ? (nextLesson() ? T("Тема пройдена!") : T("Курс пройден!")) : pct >= 90 ? T("Превосходно!") : pct >= 70 ? T("Хорошая работа!") : T("Урок пройден");
     sub = topic ? (nextLesson() ? T("Следующая тема открыта.") : T("Вы прошли весь курс. Продолжайте повторять слова каждый день.")) : l.items ? T("Новое добавлено в повторение и вернётся завтра.") : T("Продолжайте в том же духе.");
     if (topic) xp += 20;
-    if (again) { xp = Math.max(2, Math.round(xp / 3)); sub = T("Урок пройден повторно, опыта меньше, чем за новый."); }
+    if (again) { xp = Math.max(2, Math.round(xp / 3)); sub = T("Урок пройден повторно, очков меньше, чем за новый."); }
   }
   addXp(xp);
   const nl = nextLesson(), due = dueItems().length;
@@ -714,7 +748,7 @@ function finish() {
   $("#pBody").innerHTML = `<div class="result">
     <div class="res-ring" style="--p:${pct}"><span>${pct}%</span></div>
     <h2>${title}</h2><p>${sub}</p>
-    <div class="res-stats"><div><b>+${xp}</b>${T("опыта")}</div><div><b>${P.correct}/${P.total}</b>${T("с первого раза")}</div><div><b>${streakNow()}</b>${T("дней подряд")}</div></div>
+    <div class="res-stats"><div><b>+${xp}</b>${T("очков")}</div><div><b>${P.correct}/${P.total}</b>${T("с первого раза")}</div><div><b>${streakNow()}</b>${T("дней подряд")}</div></div>
     ${l && l === l.u.lessons[l.u.lessons.length - 1] ? missionHtml(l.u) : ""}
   </div>`;
   const [text, then] = !l ? [T("Готово"), closePlayer]
@@ -738,9 +772,10 @@ function setRegion(r) { const other = r !== REGION; lsSet("r1_region", r); if (o
 
 /* ========== screens ========== */
 function render() {
+  if (S.tab !== "talk") TALK.leave();
   $("meta[name=theme-color]").content = S.tab === "home" || S.tab === "me" ? "#FFF4E3" : "#FFFCF6";
-  $$("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === (S.tab === "dict" ? "me" : S.tab)));
-  ({ review: reviewView, dict: dictView, me: meView, photo: PHOTO.view }[S.tab] || homeView)();
+  $$("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === (INNER[S.tab] || S.tab)));
+  ({ review: reviewView, dict: dictView, me: meView, photo: PHOTO.view, talk: TALK.view }[S.tab] || homeView)();
 }
 /* Живой экран: небо по времени суток, глубина при наклоне телефона, мягкий переход между разделами. */
 const CALM = matchMedia("(prefers-reduced-motion: reduce)");
@@ -805,14 +840,14 @@ let allUnits = false;
 function homeView() {
   const nl = nextLesson(), due = dueItems().length, rest = limitHit(), revFirst = due >= REVIEW_FIRST, list = TRACKS[S.track];
   const doneAll = LESSONS.filter(l => isDone(l.id)).length, full = u => unitDone(u) === u.lessons.length, doneU = list.filter(full).length;
-  const left = S.newPerDay - newToday(), act = ACT.pick(list), part = !!partOf(nl), at = nl ? nl.u.n : 0;
+  const left = newLimit() - newToday(), act = ACT.pick(list), part = !!partOf(nl), at = nl ? nl.u.n : 0;
   $("#app").innerHTML = `<section class="poster${nl && nl.u.title.length > 22 ? " long" : ""}${nl && nl.u.title.length > 36 ? " xl" : ""}">
       ${ART.trail(list.map(u => full(u) ? 2 : nl && nl.u === u ? 1 : 0), ME, nl ? unitDone(nl.u) / nl.u.lessons.length : 0)}
       ${topBar()}
       <div class="trk-row"><div class="trk">${[T("Разговор"), T("Счёт")].map((t, i) => `<button data-track="${i}" class="${S.track === i ? "on" : ""}" aria-pressed="${S.track === i}">${t}</button>`).join("")}</div><button class="sos-home" id="sosOpen" aria-label="${T("Нужна помощь")}">SOS</button></div>
       <div class="po-t">${nl ? `<div class="kicker">${esc(nl.title)}</div><h1>${esc(nl.u.title)}</h1>` : `<h1>${T("Вершина ваша: курс пройден")}</h1>`}</div>
       <div class="po-b"><p>${doneU ? T("Пройдено тем: {0} из {1}", doneU, list.length) : left > 0 && !rest ? newToday() ? T("Сегодня ещё уроков: {0}, около {1} минут", left, left * 5) : T("Сегодня уроков: {0}, около {1} минут", left, left * 5) : T("Каждая тема приближает к вершине")}</p>
-      ${revFirst ? `<button class="btn sun big" id="revFirst">${T("Сначала повторить · {0}", due)}</button>` : ""}
+      ${revFirst ? `<button class="btn sun big" id="revFirst">${T("Сначала повторить · {0}", batchOf(due))}</button>` : ""}
       ${nl && rest ? `<p><b>${T("На сегодня нового хватит.")}</b> ${T("Завтра продолжим.")}</p><button class="link" id="cont">${T("Всё равно продолжить")}</button>`
         : nl ? `<button class="btn ${revFirst ? "ghost" : "sun"} big" id="cont">${part ? T("Закончить урок") : doneAll ? T("Продолжить") : T("Начать")}</button>` : ""}</div></section>
     ${!S.seenIntro ? `<div class="card tutor"><div class="tutor-h">${T("Как всё устроено")}</div>
@@ -821,7 +856,7 @@ function homeView() {
       <li>${T("Русские буквы знать не нужно: рядом написано, как прочитать.")}</li>
       <li>${T("Ошиблись — ничего страшного: слово придёт ещё раз.")}</li></ul>
       <button class="btn" id="introOk">${T("Понятно")}</button></div>` : ""}
-    ${due && !revFirst ? `<div class="card rev-mini" id="revMini"><div><b>${T("На повторение: {0}", due)}</b><small>${T("Сначала повторите — так слова не забываются")}</small></div><span class="arrow">›</span></div>` : ""}
+    ${(due && !revFirst) || (!due && seenAll()) ? `<div class="card rev-mini" id="revMini"><div><b>${due ? T("На повторение: {0}", due) : T("Повторение")}</b><small>${due ? T("Сначала повторите — так слова не забываются") : T("На сегодня всё вспомнено")}</small></div><span class="arrow">›</span></div>` : ""}
     ${act ? `<button class="pics act-home" id="actOpen"><b>${T("Сыграть роль")}<small>${T("Диалог «{0}»: отвечайте вслух за героя", esc(act.story.title))}</small></b>${ICON("next")}</button>` : ""}
     ${doneAll ? `<button class="pics inst-home" data-install hidden><b>${T("Поставить на экран телефона")}<small>${T("Откроется как приложение и будет работать без интернета")}</small></b>${ICON("next")}</button>` : ""}
     ${doneAll && rest && !S.rem ? `<button class="pics rem-home" id="remOpen"><b>${T("Напоминать о занятии")}<small>${T("Каждый день в удобное время, в календаре телефона")}</small></b>${ICON("next")}</button>` : ""}
@@ -869,17 +904,19 @@ function cheatSheet(u) {
 }
 
 function reviewView() {
-  const due = dueItems(), seen = seenCount("w") + seenCount("p");
+  const due = dueItems(), seen = seenAll(), mine = mineList();
   const hard = Object.entries(S.srs).filter(([k, r]) => r.l > 0 && ITEMS.has(k)).sort((a, b) => b[1].l - a[1].l).slice(0, 12).map(([k]) => ITEMS.get(k));
   $("#app").innerHTML = topBar() + `<div class="card hero">
-    <div class="kicker">${T("Интервальное повторение")}</div>
+    <div class="kicker">${T("Пора вспомнить")}</div>
     <div class="hero-pct">${due.length}</div><div class="hero-meta-l">${due.length ? T("слов и фраз ждут повторения") : seen ? T("на сегодня всё повторено") : T("пока нечего повторять — пройдите первый урок")}</div>
-    ${due.length ? `<button class="btn primary big" id="revGo">${T("Повторить ({0})", Math.min(15, due.length))}</button>` : seen ? `<button class="btn big" id="revForce">${T("Дополнительная тренировка")}</button>` : ""}
+    ${due.length ? `<button class="btn primary big" id="revGo">${T("Повторить {0}", batchOf(due.length))}</button>` : seen ? `<button class="btn big" id="revForce">${T("Дополнительная тренировка")}</button>` : ""}
     </div>
     <div class="card"><p class="muted">${T("Каждое слово возвращается тогда, когда вы начинаете его забывать: через 1 день, 3, 7, 16, 35 дней… Если ошиблись — слово начинает путь заново. Так слова переходят в долгую память.")}</p>
-    <div class="stats3"><div><b>${seen}</b>${T("в работе")}</div><div><b>${learnedCount("w") + learnedCount("p")}</b>${T("закреплено")}</div><div><b>${Object.values(S.srs).filter(r => r.s >= 4).length}</b>${T("в долгой памяти")}</div></div></div>
+    <div class="stats3"><div><b>${seen}</b>${T("в работе")}</div><div><b>${learnedCount("w") + learnedCount("p") + learnedCount("m")}</b>${T("закреплено")}</div><div><b>${Object.values(S.srs).filter(r => r.s >= 4).length}</b>${T("в долгой памяти")}</div></div></div>
+    ${mine.length ? `<h3 class="sec">${T("Мои фразы")}</h3><div class="card wlist">${mine.map(it => `<div class="w-own">${wordRow(it)}<button class="w-del" data-drop="${esc(it.k)}" aria-label="${T("Убрать фразу: {0}", esc(it.ru))}">✕</button></div>`).join("")}</div>` : ""}
     ${hard.length ? `<h3 class="sec">${T("Трудные слова")}</h3><div class="card wlist">${hard.map(wordRow).join("")}</div>` : ""}`;
   const g = $("#revGo"); if (g) g.onclick = () => startReview(false);
+  $$("[data-drop]").forEach(b => b.onclick = () => { if (confirm(T("Убрать фразу из повторения?"))) { dropPhrase(b.dataset.drop); reviewView(); } });
   const f = $("#revForce"); if (f) f.onclick = () => startReview(true);
 }
 
@@ -905,10 +942,10 @@ function sosAhead() {
 }
 
 function dictView() {
-  const units = UNITS;
+  const own = mineList(), units = own.length ? [{ title: T("Мои фразы"), words: [], phrases: own }, ...UNITS] : UNITS;
   const total = units.reduce((n, u) => n + [...u.words, ...u.phrases].filter(it => ITEMS.get(it.k) === it).length, 0);
   $("#app").innerHTML = topBar() + `<div class="card"><input id="dq" class="type-in" placeholder="${T("Поиск: по-русски или по-вьетнамски")}" value="${esc(dictQ)}">
-    <div class="seg"><button data-f="0" class="${dictAll ? "" : "on"}">${T("Мои слова ({0})", seenCount("w") + seenCount("p"))}</button><button data-f="1" class="${dictAll ? "on" : ""}">${T("Весь курс ({0})", total)}</button></div></div>
+    <div class="seg"><button data-f="0" class="${dictAll ? "" : "on"}">${T("Мои слова ({0})", seenAll())}</button><button data-f="1" class="${dictAll ? "on" : ""}">${T("Весь курс ({0})", total)}</button></div></div>
     <div id="dlist"></div>`;
   const draw = () => {
     // набрали без вьетнамских значков (tam biet) — ищем тоже без них
@@ -926,16 +963,17 @@ function dictView() {
 
 function meView() {
   const name = PEOPLE[ME].name;
-  $("#app").innerHTML = `<div class="me-top">${ART.wide()}${ART.hiker(ME)}</div><div class="me-n"><h1>${name}</h1><p>${T("Прогресс хранится на этом телефоне")}</p></div>
+  $("#app").innerHTML = `<div class="me-top">${ART.wide()}${ART.hiker(ME)}</div><div class="me-n"><h1>${name}</h1><p>${ACC.place()}</p></div>
     <div class="nums">
-    <div class="stats3"><div><b>${S.xp}</b>${T("опыта")}</div><div><b>${streakNow()}</b>${T("дней подряд")}</div><div><b>${UNITS.filter(u => unitDone(u) === u.lessons.length).length}</b>${T("тем пройдено")}</div></div>
+    <div class="stats3"><div><b>${S.xp}</b>${T("очков")}</div><div><b>${streakNow()}</b>${T("дней подряд")}</div><div><b>${UNITS.filter(u => unitDone(u) === u.lessons.length).length}</b>${T("тем пройдено")}</div></div>
     <div class="stats3"><div><b>${learnedCount("w")}</b>${T("слов выучено")}</div><div><b>${learnedCount("p")}</b>${T("фраз")}</div><div><b>${LESSONS.filter(l => isDone(l.id)).length}</b>${T("уроков")}</div></div></div>
+    ${ACC.mine()}
     <button class="btn primary" id="bInst" data-install hidden>${T("Установить на телефон")}</button>
     <div class="card links"><button data-go="dict">${ICON("book")}<span>${T("Словарь")}</span>${ICON("next")}</button></div>
-    <h3 class="sec">${T("Настройки")}</h3><div class="card set">
+    <details class="fold"><summary class="sec">${T("Настройки")}</summary><div class="card set">
     <label>${T("Имя")}<input id="sName" class="set-in" maxlength="20" autocomplete="off" value="${name}"></label>
     ${VIET ? "" : `<label>${T("Говор")}<select id="sReg">${[["n", T("Юг")], ["b", T("Север")]].map(([v, t]) => `<option value="${v}" ${REGION === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`}
-    <label>${T("Цель дня")}<select id="sGoal">${[20, 30, 50, 100].map(v => `<option value="${v}" ${S.goal === v ? "selected" : ""}>${T("{0} опыта ≈ {1} мин", v, Math.round(v / 3))}</option>`).join("")}</select></label>
+    <label>${T("Цель дня")}<select id="sGoal">${[20, 30, 50, 100].map(v => `<option value="${v}" ${S.goal === v ? "selected" : ""}>${T("{0} очков ≈ {1} мин", v, Math.round(v / 3))}</option>`).join("")}</select></label>
     <label>${T("Новых уроков в день")} <span id="npdV">${S.newPerDay}</span><input type="range" id="sNpd" min="1" max="5" step="1" value="${S.newPerDay}"></label>
     <label>${T("Напоминание о занятии")}<select id="sRem"><option value="">${T("Выберите время")}</option>${["07:00", "08:00", "09:00", "12:00", "15:00", "18:00", "19:00", "20:00", "21:00", "22:00"].map(v => `<option ${S.rem === v ? "selected" : ""}>${v}</option>`).join("")}</select></label>
     <button class="btn" id="bRem" ${S.rem ? "" : "disabled"}>${T("Добавить в календарь")}</button>
@@ -943,17 +981,18 @@ function meView() {
     <label>${T("Голос")}<select id="sVoice"><option value="">${T("Живой")}</option>${VOICES.map(v => `<option value="${esc(v.name)}" ${S.vox === 0 && S.voice === v.name ? "selected" : ""}>${T("Телефон: {0}", esc(v.name))}</option>`).join("")}</select></label>
     <button class="btn" id="sTest">${ICON("sound")} ${T("Проверить голос")}</button>
     ${toggle("auto", T("Автоозвучка слов"))}${toggle("sound", T("Звуки ответов"))}${SR ? toggle("speakEx", T("Задания на произношение (микрофон)")) : ""}${toggle("unlockAll", T("Открыть все уроки"))}
-    </div>
-    <h3 class="sec">${T("Прогресс")}</h3><div class="card set">
+    </div></details>
+    <details class="fold"><summary class="sec">${T("Прогресс")}</summary><div class="card set">
     <p class="muted">${T("Чтобы не потерять прогресс или перейти на другой телефон, сохраните копию, а там загрузите её.")}</p>
     <button class="btn" id="bExp">${T("Сохранить копию прогресса")}</button>
     <label class="btn file">${T("Загрузить копию")}<input type="file" id="bImp" accept="application/json,.json" hidden></label>
     <button class="btn danger" id="bReset">${T("Сбросить весь прогресс")}</button>
-    <button class="btn danger" id="bDel">${T("Удалить профиль")}</button></div>
+    <button class="btn danger" id="bDel">${T("Удалить профиль")}</button></div></details>
     <button class="btn" id="bOut">${T("Сменить профиль")}</button>
     ${!TTS ? `<div class="card warn">${T("Этот браузер не умеет озвучивать текст. Откройте сайт в Chrome или Safari.")}</div>` : ""}
     <p class="muted center small">${T("Тем: {0} · слов: {1} · фраз: {2}", UNITS.length, ALL_WORDS.length, ALL_PHRASES.length)}</p>`;
   const hello = () => say(UNITS[0].phrases[0].ru);
+  ACC.bindMe();
   PWA.bind($("#app"));
   $$("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
   if (!VIET) $("#sReg").onchange = e => { save(); setRegion(e.target.value); };
@@ -979,7 +1018,7 @@ function meView() {
   $("#sName").onchange = e => { const v = cleanName(e.target.value); if (v) { PEOPLE[ME].name = v; keepPeople(); } meView(); };
   $("#bDel").onclick = () => {
     if (!confirm(T("Удалить профиль «{0}» вместе со всем прогрессом? Это нельзя отменить.", name))) return;
-    lsDel(stateKey()); lsDel(partKey()); delete PEOPLE[ME]; keepPeople(); logout();
+    lsDel(stateKey()); lsDel(partKey()); ["r1_talk:", "r1_in:", "r1_sync:", "r1_room:"].forEach(k => lsDel(k + ME)); delete PEOPLE[ME]; keepPeople(); logout();
   };
   $("#bOut").onclick = logout;
 }
@@ -1066,9 +1105,9 @@ function enter(who) {
   lsSet(ME_KEY, who); if (PEOPLE[who].l !== MY || (!VIET && !PEOPLE[who].f !== MAN)) return location.reload();   // другой курс или другой род: надписи и уроки собираются заново
   ME = who; S = load(); topUp();
   $("#login").hidden = true; $("#login").innerHTML = ""; document.body.classList.remove("in-login");
-  S.tab = "home"; save(); render(); warm(); window.scrollTo(0, 0); PHOTO.shared();
+  S.tab = "home"; save(); render(); warm(); window.scrollTo(0, 0); PHOTO.shared(); ACC.sync();
 }
-function logout() { lsDel(ME_KEY); S = fresh(); showLogin(); }
+function logout() { TALK.leave(); TALK.drop(); lsDel(ME_KEY); S = fresh(); showLogin(); }
 
 const toggle = (k, label) => `<label class="tg"><span>${label}</span><input type="checkbox" data-k="${k}" ${S[k] ? "checked" : ""}><i></i></label>`;
 
@@ -1082,7 +1121,7 @@ function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add
 // В истории браузера столько записей, сколько экранов открыто поверх «Учёбы».
 // «Назад» закрывает верхний, а из приложения выходит только с «Учёбы».
 const BACK = { at: (history.state && history.state.r1) || 0, own: 0 };
-const INNER = { dict: 1 }; // открывается из профиля и возвращается в него
+const INNER = { dict: "me", review: "home" }; // внутренний экран → вкладка, из которой он открыт и куда возвращает «Назад»
 function depth() {
   const m = $("#modal").hidden ? 0 : 1;
   if (!$("#login").hidden) return m + (!LG || LG.step === "who" || LG.step === "get" ? 0 : 1);
@@ -1095,7 +1134,7 @@ function closeTop() {
   if (!$("#login").hidden) return tap("#lgBack");
   if (!$("#player").hidden) return tap("#pClose");
   if (S.tab === "home") { allUnits = false; homeView(); return scrollTo(0, 0); }
-  glide(INNER[S.tab] ? "me" : "home");
+  glide(INNER[S.tab] || "home");
 }
 function backSync() {
   if (Date.now() - BACK.own < 1000) return;
@@ -1124,6 +1163,7 @@ document.addEventListener("click", e => {
   const s = e.target.closest("[data-say]"); if (s) say(s.dataset.say.split("|"), false, null, s.dataset.who && s.dataset.who.split("|"));
   const sl = e.target.closest("[data-slow]"); if (sl) say(sl.dataset.slow.split("|"), true, null, sl.dataset.who && sl.dataset.who.split("|"));
   const c = e.target.closest("[data-copy]"); if (c) copyText(c.dataset.copy);
+  const n = e.target.closest("[data-learn]"); if (n && !n.disabled) { learnPhrase(n.dataset.learn, n.dataset.vi); n.disabled = true; n.innerHTML = ICON("check") + T("Уже в повторении"); toast(T("Фраза придёт в повторении")); }
 });
 $("#tabs").onclick = e => { const b = e.target.closest("button"); if (b) glide(b.dataset.tab); };
 $("#app").addEventListener("click", e => { if (e.target.closest("#tbMe")) glide("me"); });
@@ -1150,7 +1190,7 @@ document.addEventListener("keydown", e => {
     showLogin(get ? "get" : "who"); if (go) toNew(); return;
   }
   ME = who; S = load(); topUp();
-  render(); warm(); PHOTO.shared();
+  render(); warm(); PHOTO.shared(); ACC.back(); ACC.sync();
   if (get) PWA.sheet();
 })();
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));

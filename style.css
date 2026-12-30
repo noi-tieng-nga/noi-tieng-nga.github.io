@@ -781,3 +781,38 @@ details .btn { margin-top: 12px; }
 .sos-tel { display: flex; gap: 8px; margin: 10px 0 14px; } .sos-tel a { flex: 1; display: block; min-height: 64px; padding: 10px 8px; border-radius: var(--r-sm); background: #FADCD4; color: var(--text); text-align: center; text-decoration: none; }
 .sos-tel b { display: block; font-size: 26px; line-height: 1.1; } .sos-tel small { display: block; margin-top: 4px; font-size: 13px; line-height: 1.25; }
 .sos .ex b { font-size: 19px; }
+
+/* профиль: настройки и прогресс свёрнуты, чтобы он помещался на экран */
+.fold > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; -webkit-tap-highlight-color: transparent; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: "›"; transform: rotate(90deg); transition: transform .2s; color: var(--text-2); }
+.fold[open] > summary::after { transform: rotate(-90deg); }
+
+/* ---------- «Мои фразы» ---------- */
+.ph-s:disabled { color: var(--text-2); } .ph-l .ph-s { margin-right: 18px; }
+.w-own { display: flex; border-bottom: 1px solid var(--border); } .w-own:last-child { border: 0; } .w-own .wrow { flex: 1; min-width: 0; border: 0; } .w-del { flex: none; width: 48px; color: var(--text-2); }
+
+/* ---------- вход ---------- */
+.tk .acc { margin-top: 18px; } .acc h2 { margin: 0 0 6px; } .acc .btn { margin-top: 10px; } #accG { margin-top: 10px; min-height: 44px; } #accSay:empty { display: none; } #accSay { font-weight: 600; }
+
+/* ---------- переводчик ---------- */
+.tk { padding-bottom: 190px; } #tkEnd { scroll-margin-bottom: calc(256px + env(safe-area-inset-bottom)); } .tk .seg { margin-bottom: 18px; }
+.tk-i { max-width: 92%; padding: 14px 16px 6px; margin: 0 auto 10px 0; border-radius: 22px 22px 22px 8px; background: var(--surface); overflow-wrap: anywhere; }
+.tk-i.me { margin: 0 0 10px auto; border-radius: 22px 22px 8px 22px; background: var(--ok-soft); } .tk-i.live { padding-bottom: 14px; }
+.tk-i .ph-src i { font-style: normal; font-size: 12px; font-weight: 700; margin-right: 8px; } .tk-i .ph-to { font-size: 21px; }
+.tk-b { display: flex; flex-wrap: wrap; gap: 0 18px; } .tk .card .btn { margin-top: 12px; text-decoration: none; }
+.tk-big { margin: 24px 0; font-size: clamp(34px, 11vw, 60px); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.tk-bar { position: fixed; left: 0; right: 0; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 9; display: grid; justify-items: center; gap: 2px; padding: 26px 16px; background: linear-gradient(transparent, var(--bg) 26px); pointer-events: none; }
+.tk-bar p { margin: 8px 0 0; font-weight: 600; text-align: center; } .tk-bar small { color: var(--text-2); }
+.tk-mic { pointer-events: auto; display: grid; place-items: center; width: 80px; height: 80px; border-radius: 50%; background: var(--accent); color: #fff; box-shadow: 0 0 0 calc(var(--loud, 0) * 22px) rgba(196, 18, 58, .22); transition: box-shadow .1s, background-color .16s; }
+.tk-mic .ic { width: 34px; height: 34px; margin: 0; } .tk-mic.hear { background: var(--bad); } .tk-mic.open, .tk-mic.wait { opacity: .6; }
+
+/* ---------- комната по QR ---------- */
+.tk-room { position: sticky; top: 0; z-index: 8; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; margin-bottom: 14px; background: var(--bg); }
+.tk-room b { font-size: 15px; } .tk-room b::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--border-2); } .tk-room b.on::before { background: var(--ok); }
+.tk-room .link { flex: none; min-height: 44px; }
+.tk-qr { text-align: center; scroll-margin-top: 60px; } .tk-qr .qr { width: min(100%, 300px); height: auto; border-radius: 12px; margin-bottom: 12px; }
+.tk-m { position: relative; } .tk-call { pointer-events: auto; position: absolute; left: calc(100% + 26px); top: 8px; display: grid; justify-items: center; gap: 2px; min-width: 64px; min-height: 64px; align-content: center; color: var(--accent); font-size: 13px; font-weight: 600; } .tk-call .ic { width: 28px; height: 28px; margin: 0; }
+.tk-mic:disabled:not(.wait) { opacity: .35; } .g-now { color: var(--text-2); font-weight: 600; margin: 6px 0 14px; }
+.guest .tk-bar { bottom: env(safe-area-inset-bottom); } .guest .tk { padding-bottom: 150px; } .guest #tkEnd { scroll-margin-bottom: 190px; }
+.g-hi { padding-top: 24px; } .g-hi h1 { font-size: 38px; } .g-why { margin: 10px 0 24px; font-size: 18px; } .g-l { display: grid; gap: 10px; margin: 10px 0 22px; } .g-l .btn.on { background: var(--ok-soft); box-shadow: inset 0 0 0 2px var(--accent); } .g-hi .small { margin-top: 16px; } .g-hi .card .btn { margin-top: 14px; text-decoration: none; }
