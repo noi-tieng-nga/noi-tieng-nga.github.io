@@ -298,6 +298,7 @@ const mkNum = x => ({ type: "num", item: x, who: [one(ROLE.filter(r => CAST[r].v
 const bare = s => s.replace(/\u0301/g, "");
 const fillGap = g => g.q.replace("___", g.a);
 const reshuffle = st => {
+  if (st.mode === "pal") return { ...st };
   if (st.type === "choice" || st.type === "gap") return { ...st, options: shuffle(st.options) };
   if (st.type === "tiles") return { ...st, bank: shuffle(st.bank) };
   return { ...st };
@@ -336,6 +337,7 @@ function buildLesson(l) {
     if (list.length >= 4) steps.push(mkMatch(list));
     pick(list.map(mkBeat).filter(Boolean), 2).forEach(s => steps.push(s));
     shuffle(list).forEach((w, i) => steps.push(mkChoice(w, i % 2 ? "audio" : "vi2ru")));
+    steps.push(...PAL.step(list));
     if (canSpeak()) pick(list, 2).forEach(w => steps.push(mkSpeak(w)));
   } else if (l.kind === "phrases") {
     for (let i = 0; i < list.length; i += 2) {
@@ -345,6 +347,7 @@ function buildLesson(l) {
     }
     shuffle(list).forEach(p => steps.push(mkSay(p)));
     if (!l.first) pick(u.gaps, 2).forEach(g => steps.push(mkGap(g)));
+    steps.push(...PAL.step(list));
     // сказать самой, пока идёт время: только то, что уже пройдено к этому уроку
     const n = u.lessons.filter(x => x.kind === "phrases").indexOf(l), known = u.phrases.slice(0, (n + 1) * PART), fresh = r => list.includes(r.item) || list.includes(r.heard);
     u.react.filter(r => known.includes(r.item) && (!r.heard || known.includes(r.heard)) && fresh(r)).forEach(r => steps.push(mkReflex(r)));
@@ -410,7 +413,7 @@ function closePlayer() {
   $("#player").hidden = true; $("#pAlt").hidden = true; document.body.classList.remove("in-player");
   stopRec();
   hush();
-  P = null; render(); ACC.sync();
+  PAL.hide(); P = null; render(); ACC.sync();
 }
 function setGo(text, enabled) { const g = $("#go"); g.textContent = text; g.disabled = !enabled; }
 const fill = x => { $("#pFill").style.width = Math.round(x * 1000) / 10 + "%"; };
@@ -432,7 +435,7 @@ function renderStep() {
   body.className = "p-body t-" + st.type;
   keepPart();
   clearTimeout(P.clock); P.open = false; P.answered = false; P.sel = null; P.ans = []; P.miss = 0;
-  $("#sheet").className = "sheet"; $("#sheet").innerHTML = "";
+  PAL.hide(); $("#sheet").className = "sheet"; $("#sheet").innerHTML = "";
   fill(P.i / P.steps.length);
   // половина урока: дальше можно и завтра, место сохранится
   if (P.mode === "lesson" && !P.half && P.steps.length > 11 && P.i === P.steps.length >> 1) { P.half = true; toast(T("Полпути! Можно передохнуть, место сохранится")); }
@@ -486,6 +489,7 @@ function renderStep() {
         : st.mode === "same" ? `<div class="kicker">${T("Два раза одно и то же или разное?")}</div>${listen(it.ru, st.who)}`
         : st.mode === "beat" ? `<div class="kicker">${T("Какой слог самый сильный?")}</div><div class="q-ru">${esc(bare(it.ru))}</div>${audioBtns(it.ru)}`
         : st.mode === "tone" ? `<div class="kicker">${LINES.ask}</div><div class="q-ru">${esc(noTone(it.ru))}</div>${audioBtns(it.ru)}<p class="hint">${LINES.hint}</p>`
+        : st.mode === "pal" ? PAL.ask(st)
         : st.mode === "sign" ? `<div class="kicker">${T("Что написано на вывеске?")}</div><div class="sign s${st.look}"><span>${esc(bare(it.ru).toUpperCase())}</span></div>`
         : `<div class="kicker">${T("Что вы услышали?")}</div>${listen(it.ru)}`;
       h = `${top}<div class="opts">${st.options.map((o, i) => `<button class="opt" data-opt="${i}"><span class="num">${i + 1}</span>${st.sub ? `<span>${esc(o)}${VIET && st.mode !== "ask" ? `<span class="tl in">${tokens(o).map(x => curve(toneOf(x))).join("")}</span>` : ""}<small>${esc(st.sub[o])}</small></span>` : st.mode === "tone" ? `<span class="tl">${o.split(" ").map(curve).join("")}</span>` : esc(o)}</button>`).join("")}</div>`;
@@ -692,6 +696,7 @@ function check() {
     ${note ? `<div class="sh-n">${esc(note)}</div>` : ""}
     ${!ok ? `<div class="sh-n dim">${T("Это задание вернётся в конце урока")}</div>` : ""}</div>`;
   if (P.combo > 2) $(".ac", sh).classList.add("hot");
+  if (st.mode === "pal") PAL.told(st, ok); else if (ok) PAL.combo(); else PAL.miss(st, P.sel);
   // шторка ложится поверх урока, ничего не сдвигая; под ней остаётся место, чтобы закрытое можно было прокрутить
   const body = $("#pBody"), pad = document.createElement("i"); pad.className = "p-pad"; pad.style.cssText = `top:${body.scrollHeight - 1}px;height:${Math.max(0, sh.offsetHeight - $(".p-foot").offsetHeight)}px`; body.append(pad);
   if (S.auto && sayText) say(sayText.split("|"), false, null, st.who);
@@ -736,7 +741,7 @@ function finish() {
   addXp(xp);
   const nl = nextLesson(), due = dueItems().length;
   fill(1); $("#player").classList.remove("flow"); $("#pCombo").hidden = true;
-  $("#sheet").className = "sheet";
+  PAL.hide(); $("#sheet").className = "sheet";
   $("#pBody").innerHTML = `<div class="result">
     ${AppCharacter.pair("success", "idle")}
     <h2>${title}</h2><p>${sub}</p>
@@ -771,6 +776,17 @@ function render() {
 }
 const CALM = matchMedia("(prefers-reduced-motion: reduce)");
 // в уроке персонаж один: дракон там, где учат вьетнамский, медведь там, где учат русский
+// тронули персонажа на главном, на входе или на финале: пружинит и ойкает, на главном это видно и в его реплике
+addEventListener("click", e => {
+  const el = e.target.closest && e.target.closest("#pet, .ac-pair .ac, .pal .ac, .pal-home .ac, .palq .ac"); if (!el) return;
+  const ac = el.matches(".ac") ? el : $(".ac", el), r = $(".ac-b", ac).getBoundingClientRect(), at = (v, a, n) => Math.min(.92, Math.max(.08, (v - a) / n)), hit = e.clientX || e.clientY;
+  const text = AppCharacter.poke(ac, ...(hit ? [at(e.clientX, r.left, r.width), at(e.clientY, r.top, r.height)] : [])), say = el.id === "pet" && $(".meet .say");
+  // вдвоём: второй смеётся вместе с первым
+  const two = el.closest(".ac-pair"), other = two && $$(".ac", two).find(x => x !== ac); if (other && !CALM.matches) setTimeout(() => other.isConnected && SOFT.poke(other, .5, .45, .55), 260);
+  if (!say) return;
+  if (say.dataset.was === undefined) { say.dataset.was = say.textContent; say.style.minWidth = say.offsetWidth + "px"; say.style.minHeight = say.offsetHeight + "px"; }
+  say.textContent = text; say.classList.add("cry"); clearTimeout(say.t); say.t = setTimeout(() => { say.textContent = say.dataset.was; delete say.dataset.was; say.classList.remove("cry"); }, 1700);
+});
 const HERO = VIET ? "dragon" : "bear", hero = (state, small = true) => AppCharacter({ type: HERO, state, small });
 // Пока человек смотрит на первый экран, в паузах готовим остальные: размеры букв и позы персонажей.
 // Иначе первое открытие каждой вкладки подвисает.
@@ -782,7 +798,7 @@ function warm() {
   const abc = "АБВГДЕабвгдежзийклмнопрстуфхцчшщыьэюя 0123456789 aăâbcdđeêghiklmnoôơpqrstuưvxy áàảãạếềểễệ";
   const jobs = "46/600/-.05 42/600/-.045 40/750/-.025 38/600/-.04 36/600/-.045 34/600/-.045 31/600/-.045 27/600/-.045 27/700/-.03 21/650/0 18/600/0 18/700/0 17/600/0 17/500/0 17/650/0 17/700/0 16/600/0 16/500/0 15/600/0 15/500/0 14/650/0 14/600/0 13/700/0 12/600/0 12/500/0 12/400/0"
     .split(" ").map(k => () => { const [z, w, l] = k.split("/"); box.innerHTML = `<p style="font-size:${z}px;font-weight:${w};letter-spacing:${l}em">${abc}</p>`; });
-  jobs.push(() => { AppCharacter.warm(HERO, true); }, () => { AppCharacter.warm(HERO); });
+  jobs.push(() => { AppCharacter.warm(HERO, true); }, () => { AppCharacter.warm(HERO); }, () => { if ("serviceWorker" in navigator) ["bear", "dragon"].forEach(k => CRY[k].forEach(t => fetch(VOX.file(k === "bear" ? "b" : "d", t)).catch(() => {}))); });
   // записи голоса для следующего урока: он откроется сразу со звуком, даже без интернета
   jobs.push(() => { const l = nextLesson(); if (l) VOX.ahead(buildLesson(l).flatMap(voiced)); });
   jobs.push(sosAhead);
@@ -840,8 +856,7 @@ function homeView() {
   const on = (id, f) => { const b = $(id); if (b) b.onclick = f; };
   on("#allU", () => { allUnits = !allUnits; homeView(); });
   on("#actOpen", () => ACT.play(act));
-  on("#sosOpen", sosView); on("#tbSk", JOY.open);
-  on("#pet", () => { const a = $("#pet .ac"); if (a.classList.contains("is-success")) return; SFX.play("star"); AppCharacter.to(a, "success"); setTimeout(() => AppCharacter.to(a, "idle"), 1500); });
+  on("#sosOpen", sosView); on("#tbSk", JOY.open); PAL.scene($(".meet"));
   $$("[data-track]").forEach(b => b.onclick = () => { S.track = +b.dataset.track; S.open = ""; save(); homeView(); });
   if (!VIET && !lsGet("r1_region") && !homeView.asked) {   // профиль старше, чем выбор говора: спросить один раз при открытии
     homeView.asked = true; modal(`<div id="askReg"><h2>${T("На каком говоре вы говорите?")}</h2>${regionPick()}<p class="muted">${T("Весь курс будет на привычном для вас говоре. Поменять можно в профиле.")}</p></div>`);

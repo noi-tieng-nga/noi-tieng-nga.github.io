@@ -1,8 +1,8 @@
 /* Аккаунт: вход через Google или Яндекс, прогресс в аккаунте, выход и удаление.
    Вход свой у каждого профиля на телефоне. Курс работает и без входа, он нужен только «Переводчику», «Фото» и чтобы не потерять прогресс.
-   Номера приложений пустые до этапа Б, без них и без адреса посредника (net.js) ничего из этого не показывается. */
+   Номера приложений (ID) открытые, это не ключи. Пока в net.js нет адреса посредника, ничего из этого не показывается. */
 const ACC = (() => {
-  const ID = { google: "", yandex: "", turnstile: "" }, YA = "r1_ya";
+  const ID = { google: "", yandex: "be1c92510f7842429ae7db39b10f41ef", turnstile: "0x4AAAAAAHJK-ufUTlAqz7Ml" }, YA = "r1_ya";
   const syncKey = () => "r1_sync:" + ME, course = () => VIET ? "vi" : "ru";
   const script = src => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.async = true; s.onload = ok; s.onerror = () => no(NET.fail("net")); document.head.append(s); });
   const once = {}, need = src => once[src] = once[src] || script(src).catch(e => { delete once[src]; throw e; });
@@ -27,6 +27,7 @@ const ACC = (() => {
       return new Promise((ok, no) => turnstile.render(el, { sitekey: ID.turnstile, language: MY, callback: ok, "error-callback": () => { no(NET.fail("robot")); return true; } }));
     },
   };
+  const OWN = { ...BY }, can = k => ID[k] || BY[k] !== OWN[k];   // без номера приложения кнопки входа нет
   const WHY = k => ({ net: T("Нет связи. Проверьте интернет и попробуйте ещё раз."), robot: T("Проверка «не робот» не прошла. Обновите страницу и попробуйте ещё раз."), "use-yandex": T("Из России можно войти только через Яндекс."), slow: T("Слишком часто. Подождите минуту.") })[k] || T("Войти не получилось. Попробуйте ещё раз.");
 
   let busy = false, err = "";
@@ -41,12 +42,12 @@ const ACC = (() => {
   }
   // карточка входа: why объясняет, зачем он здесь нужен
   const card = why => `<div class="card acc" id="acc"><h2>${T("Войдите в аккаунт")}</h2><p class="muted">${why}</p>
-    ${(MY === "ru" ? ["yandex", "google"] : ["google", "yandex"]).map(k => k === "google" ? `<div id="accG"></div>` : `<button class="btn" id="accY">${T("Войти через Яндекс")}</button>`).join("")}
+    ${(MY === "ru" ? ["yandex", "google"] : ["google", "yandex"]).filter(can).map(k => k === "google" ? `<div id="accG"></div>` : `<button class="btn" id="accY">${T("Войти через Яндекс")}</button>`).join("")}
     <div id="accT"></div><p id="accSay" role="status">${err}</p><p class="muted small">${T("Мы храним почту, прогресс и сколько минут осталось. Разговоры и снимки не храним. Аккаунт можно удалить в профиле.")}</p></div>`;
   function bind(after) {
     if (!$("#acc")) return; err = "";
-    $("#accY").onclick = () => { if (!busy) BY.yandex(t => login("yandex", t, $("#accT"), after)); };
-    BY.google($("#accG"), t => login("google", t, $("#accT"), after)).catch(e => { const p = $("#accSay"); if (p) p.textContent = WHY(e.kind); });
+    if ($("#accY")) $("#accY").onclick = () => { if (!busy) BY.yandex(t => login("yandex", t, $("#accT"), after)); };
+    if ($("#accG")) BY.google($("#accG"), t => login("google", t, $("#accT"), after)).catch(e => { const p = $("#accSay"); if (p) p.textContent = WHY(e.kind); });
   }
   // вернулись от Яндекса: пропуск в адресной строке сразу убираем, чужой или старый ответ не принимаем
   function back() {

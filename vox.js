@@ -52,7 +52,9 @@ const VOX = (() => {
     items.forEach(x => x.rate *= o.rate || 1);
     play(items, onLine, fail); return true;
   }
-  return {
+  // запись роли по тексту (возгласы персонажей)
+  const file = (role, text) => { const h = hash(role + norm(text)); return list.has(h) ? `assets/audio/${h}.mp3` : ""; };
+  return { file,
     say, play, find, hash,
     stop() { run++; if (!el.paused) el.pause(); },
     // звучит прямо сейчас или только что смолкло: микрофон в это время не слушает

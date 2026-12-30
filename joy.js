@@ -75,7 +75,7 @@ const JOY = (() => {
     const g = gift(), pair = $$(".ac", box), card = $("#gift", box), at = P;
     setTimeout(() => {
       if (P !== at || !card.isConnected) return;
-      SFX.play("gift"); AppCharacter.to(pair[0], "success"); AppCharacter.to(pair[1], "reward");
+      SFX.play("gift"); AppCharacter.move(pair[0], "hop"); AppCharacter.to(pair[1], "reward");
       card.innerHTML = `<i>${ICON(g.icon)}</i><div><b>${esc(g.h)}</b><p>${esc(g.t)}</p>${g.n ? `<small>${g.n}</small>` : ""}</div>`; card.className = "gift show " + g.kind;
     }, CALM.matches ? 0 : 900);
   }

@@ -36,7 +36,7 @@ const SFX = (() => {
   // тихий щелчок на любую кнопку, кроме тех, что сами звучат или слушают
   addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("button, a.btn, label.btn, .tg, .unit-h, .rev-mini");
-    if (b && !b.closest(".st-line, .aud, .exs, .abc, .pair, .wlist, #tkMic, .mic, [data-say], [data-slow], [data-all], [data-side], [data-bi]") && !VOX.on() && !(typeof ACT !== "undefined" && ACT.busy && ACT.busy())) play("tap");
+    if (b && !b.closest("#pet, .st-line, .aud, .exs, .abc, .pair, .wlist, #tkMic, .mic, [data-say], [data-slow], [data-all], [data-side], [data-bi]") && !VOX.on() && !(typeof ACT !== "undefined" && ACT.busy && ACT.busy())) play("tap");
   }, true);
   return { play };
 })();
