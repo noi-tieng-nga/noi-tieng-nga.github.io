@@ -29,7 +29,8 @@ const ROOM = (() => {
         else if (o.t === "pass") answer(true, o); else if (o.t === "no") answer(false, o.kind);
         else if (o.t === "say") {
           if (!/^[\w-]{1,40}$/.test(o.id) || !LANGS.includes(o.from) || !LANGS.includes(o.tl) || typeof o.text !== "string" || typeof o.to !== "string") return;   // всё это писал чужой телефон
-          raw({ t: "got", id: o.id }); if (!had.has(o.id)) { had.add(o.id); on("say", { id: o.id, from: o.from, tl: o.tl, text: o.text, to: o.to, ...(o.w ? { w: 1 } : {}) }); }
+          raw({ t: "got", id: o.id }); const re = typeof o.re === "string" && /^[\w-]{1,40}$/.test(o.re) ? { re: o.re } : {};
+          if (!had.has(o.id)) { had.add(o.id); on("say", { id: o.id, from: o.from, tl: o.tl, text: o.text, to: o.to, ...(o.w ? { w: 1 } : {}), ...re }); }
         } else if (o.t === "now" || o.t === "left") on(o.t, o);
       };
       me.onclose = e => {
@@ -46,7 +47,7 @@ const ROOM = (() => {
     addEventListener("online", now); document.addEventListener("visibilitychange", back); open();
     return {
       stop, tell: raw,
-      say: x => { const o = { t: "say", id: String(x.id), from: x.from, tl: x.tl, text: x.text, to: x.to, ...(x.w ? { w: 1 } : {}) }; wait.set(o.id, o); raw(o); },
+      say: x => { const o = { t: "say", id: String(x.id), from: x.from, tl: x.tl, text: x.text, to: x.to, ...(x.w ? { w: 1 } : {}), ...(x.re ? { re: x.re } : {}) }; wait.set(o.id, o); raw(o); },
       // перевести написанное: вернёт { from, tl, text, to }
       write: (id, text) => new Promise((ok, no) => { if (!raw({ t: "text", id, text })) return no(NET.fail("net")); texts.set(id, { ok, no, t: setTimeout(() => { texts.delete(id); no(NET.fail("busy")); }, 20000) }); }),
       // пропуск на речь за счёт хозяина (только гостю)
@@ -57,19 +58,38 @@ const ROOM = (() => {
      send(текст, вернуть): не отправилось, вернуть() кладёт текст обратно в строку */
   let box = null;
   function pen(o) {
-    if (!o) { if (box) { box.hidden = true; box.firstChild.blur(); document.body.classList.remove("pen", "typing"); } return; }
+    if (!o) {   // null: комнаты больше нет, набранное не нужно
+      if (box) { box.hidden = true; box.querySelector("input").blur(); if (o === null) { box.stop(); box.querySelector("input").value = ""; } document.body.classList.remove("pen", "typing", "editing"); } return;
+    }
     if (!box) {
       box = document.createElement("form"); box.className = "tk-w";
-      box.innerHTML = `<input id="tkText" maxlength="500" autocomplete="off" enterkeyhint="send"><button id="tkSend">${ICON("send")}</button>`; document.body.append(box);
-      const [i, b] = box.children, vv = window.visualViewport;
+      box.innerHTML = `<p id="tkEd" hidden><b></b><button type="button" id="tkDel"></button><button type="button" id="tkNo"></button></p><input id="tkText" maxlength="500" autocomplete="off" enterkeyhint="send"><button id="tkSend">${ICON("send")}</button>`; document.body.append(box);
+      const [ed, i, b] = box.children, vv = window.visualViewport;
       const lift = () => { if (!vv) return; document.documentElement.style.setProperty("--kb", Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + "px"); };   // клавиатура закрывает низ экрана
       const last = () => { const e = document.querySelector("#tkEnd"); if (e && document.activeElement === i) e.scrollIntoView({ block: "end" }); };   // последняя фраза остаётся над клавиатурой
       if (vv) { vv.addEventListener("resize", () => { lift(); last(); }); vv.addEventListener("scroll", lift); }
       i.onfocus = () => document.body.classList.add("typing"); i.onblur = () => document.body.classList.remove("typing");
       b.onpointerdown = e => e.preventDefault();   // клавиатура остаётся открытой
-      box.onsubmit = e => { e.preventDefault(); const text = i.value.trim(); if (!text) return; i.value = ""; box.send(text, () => { if (!i.value) i.value = text; }); };
+      // исправляем фразу id: недописанное сообщение ждёт и потом возвращается
+      let id = "", draft = "";
+      box.start = (x, text) => { if (!id) draft = i.value; id = x; i.value = text; ed.hidden = false; document.body.classList.add("editing"); i.focus(); };
+      box.stop = () => { if (!id) return; id = ""; i.value = draft; draft = ""; ed.hidden = true; document.body.classList.remove("editing"); };
+      box.on = () => document.body.classList.toggle("editing", !!id);
+      ed.children[1].onclick = () => { const x = id; box.stop(); i.blur(); box.del(x); }; ed.children[2].onclick = () => { box.stop(); i.blur(); };
+      box.onsubmit = e => {
+        e.preventDefault(); const text = i.value.trim(), x = id; if (!text) return;
+        if (x) box.stop(); else i.value = "";
+        box.send(text, () => { if (x) { if (!id) box.start(x, text); } else if (!id && !i.value) i.value = text; }, x);
+      };
     }
-    const [i, b] = box.children; box.send = o.send; i.placeholder = o.hint; i.setAttribute("aria-label", o.hint); b.setAttribute("aria-label", o.label); box.hidden = false; document.body.classList.add("pen");
+    const [ed, i, b] = box.children; box.send = o.send; box.del = o.del; ["now", "rub", "no"].forEach((k, n) => { ed.children[n].textContent = o.ed[k]; }); i.placeholder = o.hint; i.setAttribute("aria-label", o.hint); b.setAttribute("aria-label", o.label); box.hidden = false; document.body.classList.add("pen"); box.on();
   }
-  return { LANGS, link, join, pen };
+  // собеседник исправил свою фразу или убрал её. mine(x): это моя, чужой телефон её не трогает
+  function amend(list, x, mine) {
+    const at = list.findIndex(y => String(y.id) === x.re && !mine(y)), { re, ...y } = x;
+    if (!x.text) return list.filter((_, i) => i !== at);
+    if (at < 0) return list.some(z => String(z.id) === re) ? list : [...list, { ...y, id: re }];
+    return list.map((z, i) => i === at ? { ...z, ...y, id: z.id, e: 1 } : z);
+  }
+  return { LANGS, link, join, pen, amend, edit: (id, text) => box && !box.hidden && box.start(id, text) };
 })();
