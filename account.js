@@ -2,25 +2,33 @@
    Вход свой у каждого профиля на телефоне. Курс работает и без входа, он нужен только «Переводчику», «Фото» и чтобы не потерять прогресс.
    Номера приложений (ID) открытые, это не ключи. Пока в net.js нет адреса посредника, ничего из этого не показывается. */
 const ACC = (() => {
-  const ID = { google: "", yandex: "be1c92510f7842429ae7db39b10f41ef", turnstile: "0x4AAAAAAHJK-ufUTlAqz7Ml" }, YA = "r1_ya";
+  const ID = { google: "1019152486856-elnong1so1v06bctamm77qs2tnk723b5.apps.googleusercontent.com", yandex: "be1c92510f7842429ae7db39b10f41ef", turnstile: "0x4AAAAAAHJK-ufUTlAqz7Ml" }, YA = "r1_ya";
   const syncKey = () => "r1_sync:" + ME, course = () => VIET ? "vi" : "ru";
   const script = src => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.async = true; s.onload = ok; s.onerror = () => no(NET.fail("net")); document.head.append(s); });
   const once = {}, need = src => once[src] = once[src] || script(src).catch(e => { delete once[src]; throw e; });
 
+  const rnd = () => [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, "0")).join("");
+  function away(url, o) {
+    const state = rnd(); lsSet(YA, JSON.stringify({ state, me: ME, at: Date.now(), nonce: o.nonce || "" }));
+    location.href = url + "?" + new URLSearchParams({ ...o, redirect_uri: location.origin + location.pathname, state });
+  }
+
   /* ---------- кто пускает. Для проверки подменяется в tools/demo.js ---------- */
   const BY = {
-    // Google рисует свою кнопку сам и отдаёт подписанный пропуск прямо на страницу
+    // В браузере Google рисует свою кнопку сам и отдаёт подписанный пропуск прямо на страницу.
+    // В установленном приложении его окошко часто не может вернуть ответ, поэтому там уходим на страницу Google и обратно, как с Яндексом
     async google(el, done) {
+      if (matchMedia("(display-mode: standalone)").matches || navigator.standalone === true) {
+        el.innerHTML = `<button class="btn">${T("Войти через Google")}</button>`;
+        el.firstChild.onclick = () => { if (!busy) away("https://accounts.google.com/o/oauth2/v2/auth", { response_type: "id_token", scope: "openid email", client_id: ID.google, nonce: rnd(), prompt: "select_account" }); };
+        return;
+      }
       await need("https://accounts.google.com/gsi/client");
       google.accounts.id.initialize({ client_id: ID.google, callback: r => done(r.credential) });
       google.accounts.id.renderButton(el, { theme: "outline", size: "large", shape: "pill", text: "signin_with", locale: MY, width: Math.min(320, el.clientWidth || 320) });
     },
     // Яндекс уводит на свою страницу и возвращает обратно с пропуском в адресе, дальше back()
-    yandex() {
-      const state = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, "0")).join("");
-      lsSet(YA, JSON.stringify({ state, me: ME, at: Date.now() }));
-      location.href = "https://oauth.yandex.ru/authorize?" + new URLSearchParams({ response_type: "token", client_id: ID.yandex, redirect_uri: location.origin + location.pathname, state });
-    },
+    yandex() { away("https://oauth.yandex.ru/authorize", { response_type: "token", client_id: ID.yandex }); },
     // проверка «не робот» от Cloudflare: обычно проходит сама, без картинок
     async human(el) {
       await need("https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit");
@@ -43,20 +51,21 @@ const ACC = (() => {
   // карточка входа: why объясняет, зачем он здесь нужен
   const card = why => `<div class="card acc" id="acc"><h2>${T("Войдите в аккаунт")}</h2><p class="muted">${why}</p>
     ${(MY === "ru" ? ["yandex", "google"] : ["google", "yandex"]).filter(can).map(k => k === "google" ? `<div id="accG"></div>` : `<button class="btn" id="accY">${T("Войти через Яндекс")}</button>`).join("")}
-    <div id="accT"></div><p id="accSay" role="status">${err}</p><p class="muted small">${T("Мы храним почту, прогресс и сколько минут осталось. Разговоры и снимки не храним. Аккаунт можно удалить в профиле.")}</p></div>`;
+    <div id="accT"></div><p id="accSay" role="status">${err}</p><p class="muted small">${T("Мы храним почту, прогресс и сколько минут осталось. Разговоры и снимки не храним. Аккаунт можно удалить в профиле.")} <a href="privacy.html" target="_blank" rel="noopener">${T("Подробнее о данных")}</a></p></div>`;
   function bind(after) {
     if (!$("#acc")) return; err = "";
     if ($("#accY")) $("#accY").onclick = () => { if (!busy) BY.yandex(t => login("yandex", t, $("#accT"), after)); };
     if ($("#accG")) BY.google($("#accG"), t => login("google", t, $("#accT"), after)).catch(e => { const p = $("#accSay"); if (p) p.textContent = WHY(e.kind); });
   }
-  // вернулись от Яндекса: пропуск в адресной строке сразу убираем, чужой или старый ответ не принимаем
+  // вернулись от Яндекса или Google: пропуск в адресной строке сразу убираем, чужой или старый ответ не принимаем
   function back() {
-    if (!/[#&](access_token|error)=/.test(location.hash)) return;
+    if (!/[#&](access_token|id_token|error)=/.test(location.hash)) return;
     const h = new URLSearchParams(location.hash.slice(1)); let w = null; try { w = JSON.parse(lsGet(YA)); } catch (e) {}
     history.replaceState(history.state, "", location.pathname + location.search); lsDel(YA);
     if (!w || !ME || w.me !== ME || h.get("state") !== w.state || Date.now() - w.at > 6e5) return;
-    go("me"); const token = h.get("access_token");
-    if (token) login("yandex", token, $("#accT"), () => render()); else { const p = $("#accSay"); if (p) p.textContent = WHY(); }
+    go("me"); const gt = w.nonce ? h.get("id_token") : "", token = gt || (w.nonce ? "" : h.get("access_token"));
+    if (gt) { let n = ""; try { n = JSON.parse(atob(gt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).nonce; } catch (e) {} if (n !== w.nonce) return; }
+    if (token) login(gt ? "google" : "yandex", token, $("#accT"), () => render()); else { const p = $("#accSay"); if (p) p.textContent = WHY(); }
   }
 
   /* ---------- прогресс ---------- */

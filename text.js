@@ -295,6 +295,8 @@ const TEXT = {
   "Разговор открыт на другом экране": "Cuộc nói chuyện đang mở ở màn hình khác",
   "Войдите в аккаунт": "Đăng nhập",
   "Войти через Яндекс": "Đăng nhập bằng Yandex",
+  "Войти через Google": "Đăng nhập bằng Google",
+  "Подробнее о данных": "Xem thêm về dữ liệu",
   "Войти не получилось. Попробуйте ещё раз.": "Chưa đăng nhập được. Bạn thử lại nhé.",
   "Проверка «не робот» не прошла. Обновите страницу и попробуйте ещё раз.": "Chưa xác nhận được bạn không phải robot. Hãy tải lại trang và thử lại.",
   "Из России можно войти только через Яндекс.": "Ở Nga chỉ đăng nhập được bằng Yandex.",
