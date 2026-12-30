@@ -487,7 +487,6 @@ if (RU_VIEW || MY === "ru") document.querySelectorAll("[data-t]").forEach(b => {
 if (MY === "ru") {
   document.documentElement.lang = "ru"; document.title = APP;
   document.querySelector("link[rel=manifest]").href = "manifest-ru.webmanifest";
-  document.querySelector("link[rel=icon]").href = "icon-vi.svg"; document.querySelector("link[rel=apple-touch-icon]").href = "icons/v-apple-180.png";
   document.querySelector("meta[name=apple-mobile-web-app-title]").content = "Вьетнамский";
   document.querySelectorAll(".p-x").forEach(b => b.setAttribute("aria-label", "Закрыть"));
 }
