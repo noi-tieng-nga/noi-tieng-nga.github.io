@@ -23,7 +23,7 @@ const ACC = (() => {
         el.firstChild.onclick = () => { if (!busy) away("https://accounts.google.com/o/oauth2/v2/auth", { response_type: "id_token", scope: "openid email", client_id: ID.google, nonce: rnd(), prompt: "select_account" }); };
         return;
       }
-      await need("https://accounts.google.com/gsi/client");
+      await need("https://accounts.google.com/gsi/client?hl=" + MY);
       google.accounts.id.initialize({ client_id: ID.google, callback: r => done(r.credential) });
       google.accounts.id.renderButton(el, { theme: "outline", size: "large", shape: "pill", text: "signin_with", locale: MY, width: Math.min(320, el.clientWidth || 320) });
     },

@@ -16,16 +16,16 @@ const TALK = (() => {
     denied: T("Телефон не даёт микрофон. Разрешите его этому сайту в настройках браузера."), nomic: T("Микрофон не включился. Откройте сайт в Chrome или Safari."),
     empty: T("Ничего не расслышал. Поднесите телефон ближе и скажите ещё раз."), net: T("Нет связи. Проверьте интернет и попробуйте ещё раз."),
     limit: T("Ваши минуты перевода закончились."), day: T("На сегодня вы наговорили всё, что можно. Продолжим завтра."), all: T("На сегодня перевод закончился у всех. Продолжим завтра."),
-    slow: T("Слишком часто. Подождите минуту."), auth: T("Войдите в аккаунт ещё раз."),
+    slow: T("Слишком часто. Подождите минуту."), texts: T("Сообщения на сегодня закончились. Говорить можно."), auth: T("Войдите в аккаунт ещё раз."),
   })[k] || T("Сервис сейчас занят. Попробуйте ещё раз через минуту.");
 
   /* ---------- комната по QR ---------- */
   // Каждый говорит в свой телефон на своём языке, перевод звучит у собеседника. Минуты обоих списываются здесь
   let room = null, opening = false;   // { me, code, link, on (собеседник на связи), lang, up (есть связь с комнатой), now (собеседник говорит), late }
   const roomKey = () => "r1_room:" + ME;
-  function drop() { if (!room) return; room.link.stop(); room = null; }
+  function drop() { ROOM.pen(); if (!room) return; room.link.stop(); room = null; }
   function connect(code) {
-    const r = room = { me: ME, code, on: false, lang: "", up: false, now: false, late: null }; sound = null; again = null;
+    const r = room = { me: ME, code, on: false, lang: "", up: false, now: false, late: null, sent: [] }; sound = null; again = null;
     r.link = ROOM.join(code, "k." + NET.key(), (what, x) => {
       if (room !== r) return;
       if (r.me !== ME) return drop();   // профиль сменили
@@ -40,7 +40,8 @@ const TALK = (() => {
       else if (what === "say") {
         r.now = false; const list = log(); if (list.some(y => String(y.id) === x.id)) return;
         keep([...list, x]); sound = null; if (S.tab !== "talk" || document.hidden) return toast(T("Собеседник ответил в переводчике"));
-        if (job) r.late = x; else speak(x.to, x.tl);   // пока человек говорит, чужой голос попал бы в микрофон
+        if (x.w) { try { navigator.vibrate(60); } catch (e) {} }   // написанное не читаем вслух: для этого есть «Послушать»
+        else if (job) r.late = x; else speak(x.to, x.tl);   // пока человек говорит, чужой голос попал бы в микрофон
       }
       if (S.tab === "talk") { draw(); down(); }
     });
@@ -54,6 +55,15 @@ const TALK = (() => {
     if (!room) return; const r = room; leave();
     try { await NET.call("DELETE", "/api/room"); } catch (e) { if (e.kind !== "auth") return toast(T("Нет связи. Проверьте интернет и попробуйте ещё раз.")); }   // не закрылась: гость ещё может говорить за ваш счёт
     if (room === r) { drop(); lsDel(roomKey()); if (S.tab === "talk") draw(); }
+  }
+  let count = 0;
+  async function write(text, undo) {
+    const r = room; if (!r) return undo(); err = ""; const m = { id: "w" + Date.now() + "-" + ++count, text }; r.sent.push(m); draw(); down();
+    try {
+      const x = await r.link.write(m.id, text); r.sent = r.sent.filter(y => y !== m); if (room !== r || r.me !== ME) return;
+      const item = { id: m.id, from: x.from, tl: x.tl, text, to: x.to, w: 1 }; keep([...log(), item]); sound = null; r.link.say(item);
+    } catch (e) { r.sent = r.sent.filter(y => y !== m); if (room !== r) return; err = e.kind; undo(); }
+    if (S.tab === "talk") { draw(); down(); }
   }
   async function share() {
     const url = ROOM.link(room.code);
@@ -124,12 +134,13 @@ const TALK = (() => {
     $("#app").innerHTML = `<div class="tk"><h1>${T("Переводчик")}</h1>
       ${room ? `<div class="tk-room"><b class="${ready() ? "on" : ""}">${ready() ? T("На связи") + " · " + SHORT[room.lang] : !room.up ? T("Соединяюсь…") : room.on ? T("Собеседник выбирает язык") : T("Ждём собеседника")}</b><button class="link" id="tkHang">${T("Закрыть комнату")}</button></div>` : `<div class="seg">${PAIRS.map(x => `<button data-pair="${x}" class="${x === p ? "on" : ""}" aria-pressed="${x === p}" aria-label="${x.map(NAME).join(", ")}" ${job ? "disabled" : ""}>${x.map(l => SHORT[l]).join(" ↔ ")}</button>`).join("")}</div>`}
       ${list.length || job || err || room ? "" : `<div class="card"><h2>${T("Говорите, телефон переводит")}</h2><p class="muted">${T("Нажмите кнопку, скажите фразу и нажмите ещё раз. Язык определится сам, перевод прозвучит вслух. Собеседник отвечает так же.")}</p></div>`}
-      ${list.map((x, i) => bubble(x, i === list.length - 1)).join("")}<div id="tkNow" aria-live="polite"></div>
+      ${list.map((x, i) => bubble(x, i === list.length - 1)).join("")}${room ? room.sent.map(x => `<div class="tk-i me live"><p class="ph-src" lang="${MY}"><i>${SHORT[MY]}</i>${esc(x.text)}</p><p class="ph-to">…</p></div>`).join("") : ""}<div id="tkNow" aria-live="polite"></div>
       ${err ? `<div class="card" role="alert"><p>${WHY(err)}</p>${again ? `<button class="btn primary" id="tkAgain">${T("Попробовать ещё раз")}</button>` : ""}${["limit", "day", "all", "busy"].includes(err) ? `<a class="btn" href="https://translate.google.com/?sl=auto&tl=${p.find(l => l !== MY)}" target="_blank" rel="noopener">${T("Открыть Google Переводчик")}</a>` : ""}</div>` : ""}
       ${room && !room.on ? qrCard() : ""}<div id="tkEnd"></div>
-      <p class="muted small">${T("Перевод делает программа, она может ошибиться. Лекарства, документы и деньги проверяйте у человека.")} ${T("Звук уходит в сервис перевода Soniox. Разговор хранится только на этом телефоне.")}</p>
+      <p class="muted small">${T("Перевод делает программа, она может ошибиться. Лекарства, документы и деньги проверяйте у человека.")} ${T("Речь переводит сервис Soniox, сообщения Cloudflare. Разговор хранится только на этом телефоне.")}</p>
       ${list.length ? `<p class="ph-f"><button class="link" id="tkClear">${T("Стереть разговор")}</button></p>` : ""}
       ${room && !room.on && !job ? "</div>" : `<div class="tk-bar"><div class="tk-m"><button id="tkMic">${ICON("mic")}</button>${job ? "" : `<button class="tk-call" id="tkCall">${ICON("qr")}<span>${room ? T("Код") : T("Позвать")}</span></button>`}</div><p id="tkSay" role="status"></p><small id="tkLeft"></small></div></div>`}`;
+    ROOM.pen(room && ready() && !job && { hint: T("Написать сообщение"), label: T("Отправить"), send: write });
     drawMic(); drawLeft(); drawNow();
     const on = (id, f) => { const b = $(id); if (b) b.onclick = f; }, item = b => log().find(x => String(x.id) === b.closest(".tk-i").dataset.id);
     on("#tkCall", () => { if (!room) return invite(); modal(qrCard()); $("#mBody [data-share]").onclick = share; }); on("#tkHang", () => { if (!room.on || confirm(T("Закрыть комнату? Собеседник больше не сможет говорить."))) hang(); }); on("[data-share]", share);
@@ -152,5 +163,5 @@ const TALK = (() => {
     const old = lsGet(roomKey()); if (!room && old && NET.signed()) connect(old);   // приложение перезапустили, комната ещё открыта
     draw(); if ($("#app .tk-qr")) down(); else if (log().length && $("#tkEnd")) $("#tkEnd").scrollIntoView({ block: "end" });
   }
-  return { view, leave, hang, drop, get busy() { return !!job; } };
+  return { view, leave() { ROOM.pen(); leave(); }, hang, drop, get busy() { return !!job; } };
 })();

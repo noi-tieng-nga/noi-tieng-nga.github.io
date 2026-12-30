@@ -688,7 +688,7 @@ details .btn { margin-top: 12px; }
 .w-own { display: flex; border-bottom: 1px solid var(--border); } .w-own:last-child { border: 0; } .w-own .wrow { flex: 1; min-width: 0; border: 0; } .w-del { flex: none; width: 48px; color: var(--text-2); }
 
 /* ---------- вход ---------- */
-.tk .acc { margin-top: 18px; } .acc h2 { margin: 0 0 6px; } .acc .btn { margin-top: 10px; } #accG { margin-top: 10px; min-height: 44px; } #accSay:empty { display: none; } #accSay { font-weight: 600; }
+.tk .acc { margin-top: 18px; } .acc h2 { margin: 0 0 6px; } .acc .btn { margin-top: 10px; } #accG { margin-top: 10px; min-height: 44px; color-scheme: light; } #accSay:empty { display: none; } #accSay { font-weight: 600; }
 
 /* ---------- переводчик ---------- */
 .tk { padding-bottom: 190px; } #tkEnd { scroll-margin-bottom: calc(256px + env(safe-area-inset-bottom)); } .tk .seg { margin-bottom: 18px; }
@@ -710,6 +710,13 @@ details .btn { margin-top: 12px; }
 .tk-m { position: relative; } .tk-call { pointer-events: auto; position: absolute; left: calc(100% + 26px); top: 8px; display: grid; justify-items: center; gap: 2px; min-width: 64px; min-height: 64px; align-content: center; color: var(--accent); font-size: 13px; font-weight: 600; } .tk-call .ic { width: 28px; height: 28px; margin: 0; }
 .tk-mic:disabled:not(.wait) { opacity: .35; } .g-now { color: var(--text-2); font-weight: 600; margin: 6px 0 14px; }
 .guest .tk-bar { bottom: env(safe-area-inset-bottom); } .guest .tk { padding-bottom: 150px; } .guest #tkEnd { scroll-margin-bottom: 190px; }
+/* строка «Написать» в комнате: стоит под микрофоном, при наборе поднимается над клавиатурой, а микрофон прячется */
+.tk-w { position: fixed; left: 0; right: 0; bottom: calc(73px + env(safe-area-inset-bottom)); z-index: 10; display: flex; gap: 8px; max-width: 560px; margin: 0 auto; padding: 8px 16px 10px; background: var(--bg); } .tk-w[hidden] { display: none; }
+.tk-w input { flex: 1; min-width: 0; height: 48px; padding: 0 18px; border: 1px solid var(--border-2); border-radius: 24px; background: var(--inset); color: var(--text); font: inherit; font-size: 17px; } .tk-w input:focus { border-color: var(--accent); outline: none; }
+.tk-w button { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--accent); color: var(--on); } .tk-w button .ic { width: 24px; height: 24px; margin: 0; }
+.guest .tk-w { bottom: env(safe-area-inset-bottom); } .pen .tk-bar { bottom: calc(139px + env(safe-area-inset-bottom)); } .guest.pen .tk-bar { bottom: calc(66px + env(safe-area-inset-bottom)); }
+.pen .tk { padding-bottom: 273px; } .pen #tkEnd { scroll-margin-bottom: calc(337px + env(safe-area-inset-bottom)); } .guest.pen .tk { padding-bottom: 220px; } .guest.pen #tkEnd { scroll-margin-bottom: 258px; }
+.typing .tk-bar, .typing #tabs { display: none; } .typing .tk-w { bottom: var(--kb, 0px); } .pen.typing .tk { padding-bottom: calc(var(--kb, 0px) + 90px); } .pen.typing #tkEnd { scroll-margin-bottom: calc(var(--kb, 0px) + 78px); }
 .g-hi { padding-top: 24px; } .g-hi h1 { font-size: 38px; } .g-why { margin: 10px 0 24px; font-size: 18px; } .g-l { display: grid; gap: 10px; margin: 10px 0 22px; } .g-l .btn.on { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); } .g-hi .small { margin-top: 16px; } .g-hi .card .btn { margin-top: 14px; text-decoration: none; }
 
 /* ---------- персонажи (character.js) ----------
