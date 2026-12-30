@@ -4,6 +4,17 @@
    Буква: «Вв|как звучит|с чем путают|пример|как прочитать|перевод», read — слова, которые уже можно прочитать самой, signs — вывески из этих же букв.
    ear — тренировка слуха, пара «слово|как|перевод / слово|как|перевод»; react — «что случилось или что сказал русский|ответ, фраза этой темы»;
    mission — «дело в жизни|сообщение русскому другу|как прочитать|перевод». */
+/* Мужчина говорит о себе иначе. Курс написан в женском роде, а здесь пары «она|он|как прочитать её|как прочитать его».
+   asMan() подставляет их во фразы, пропуски и быстрые ответы, если в профиле путник. Диалоги не меняются: там о себе говорит Линь. */
+const MALE = ["занята́|за́нят|za-ni-TÁ|ZÁ-nit", "ра́да|рад|RÁ-đa|rat", "уста́ла|уста́л|ux-TÁ-la|ux-TÁL", "заброни́ровала|заброни́ровал|zab-ra-NÍ-ra-va-la|zab-ra-NÍ-ra-val",
+  "заблуди́лась|заблуди́лся|zab-lu-ĐÍ-lax|zab-lu-ĐÍL-xya", "потеря́ла|потеря́л|pa-ti-RYÁ-la|pa-ti-RYÁL"].map(s => s.split("|"));
+const manly = s => MALE.reduce((t, [she, he, h1, h2]) => t.split(she).join(he).split(h1).join(h2), s);
+const asMan = u => ({ ...u, ...Object.fromEntries(["phrases", "gaps", "react"].filter(k => u[k]).map(k => [k, u[k].map(manly)])) });
+/* Кнопка «Нужна помощь»: телефоны «номер|кто ответит» и фразы, слово в слово из темы или из её объяснений */
+const SOS = {
+  where: "Gọi ở Nga", tel: ["112|Cấp cứu, cứu hỏa, cảnh sát"],
+  say: ["Помоги́те, пожа́луйста!", "Вы́зовите врача́, пожа́луйста.", "Мне пло́хо.", "Где апте́ка?", "У меня́ боли́т голова́.", "Я заблуди́лась.", "Я потеря́ла телефо́н.", "Я не понима́ю."]
+};
 const COURSE = [
   {
     id: "t01", icon: "👋", title: "Làm quen", goal: "Chào hỏi và nói tên mình",
@@ -13,6 +24,9 @@ const COURSE = [
     }, {
       h: "{Người miền Nam để ý nha~Người miền Bắc chú ý nhé}", t: "{<p>Chữ <b>v</b>: cắn nhẹ môi dưới, đừng đọc thành “d”.</p><p>Cuối từ, <b>n</b> khác “ng” và <b>t</b> khác “c”: đầu lưỡi phải chạm răng trên.</p><p><b>sh</b> thì chu môi, khác hẳn <b>x</b>.</p>~<p>Chữ <b>r</b>: rung đầu lưỡi, đừng đọc thành “d” hay “gi”.</p><p><b>l</b> và <b>n</b> phải thật rõ, nhất là ở cuối từ.</p><p><b>sh</b> thì chu môi, khác hẳn <b>x</b>.</p>}",
       ex: ["ве́чер|VYÉ-chir|buổi tối", "до́брый|ĐÓB-rưi|tốt bụng", "хорошо́|kha-ra-SHÓ|tốt, được"]
+    }, {
+      h: "Hai lời chào", t: "<p>Bạn bè thì chào ngắn gọn, thân mật. Người lạ và người lớn tuổi thì chào lịch sự.</p><p>Câu lịch sự hơi khó đọc: cứ nghe rồi nhắc lại chậm từng phần.</p>",
+      ex: ["Приве́т!|pri-VYÉT|Chào bạn! (thân mật)", "Здра́вствуйте!|ZĐRÁX-tvui-ti|{Dạ, chào anh chị!~Em chào anh chị ạ!} (lịch sự)"]
     }],
     letters: {
       h: "Năm chữ quen thuộc", t: "<p>Năm chữ này viết và đọc gần giống tiếng Việt. Riêng chữ <b>O</b>: chỗ không nhấn thì đọc như <b>a</b>.</p>",
@@ -32,7 +46,7 @@ const COURSE = [
       "Меня́ зову́т Линь.|mi-NHÁ za-VÚT Linh|{Mình tên Linh.~Mình tên là Linh.}",
       "Как тебя́ зову́т?|kak ti-BYÁ za-VÚT|{Bạn tên gì?~Bạn tên là gì?}",
       "О́чень прия́тно!|Ó-chinh pri-YÁT-na|{Rất vui được quen bạn!~Rất vui được làm quen với bạn!}",
-      "До́брое у́тро!|ĐÓB-ra-ye ÚT-ra|Chào buổi sáng!",
+      "Здра́вствуйте!|ZĐRÁX-tvui-ti|{Dạ, chào anh chị!~Em chào anh chị ạ!}",
       "До за́втра!|đa ZÁPHT-ra|{Mai gặp lại nha!~Mai gặp lại nhé!}"
     ],
     words: [
@@ -40,7 +54,7 @@ const COURSE = [
       "друг|đruk|người bạn (nam)", "подру́га|pađ-RÚ-ga|người bạn (nữ)", "у́тро|ÚT-ra|buổi sáng", "день|đyenh|ngày", "ве́чер|VYÉ-chir|buổi tối"
     ],
     gaps: ["Как тебя́ ___?|зову́т|дела́,пока́", "___ зову́т Линь.|Меня́|Я,Ты", "О́чень ___!|прия́тно|зову́т,дела́", "До ___!|за́втра|у́тро,спаси́бо"],
-    react: ["Как дела́?|Хорошо́, спаси́бо.", "Как тебя́ зову́т?|Меня́ зову́т Линь.", "Sáng sớm, bạn gặp một người quen.|До́брое у́тро!", "Bạn vừa làm quen với một người Nga.|О́чень прия́тно!"],
+    react: ["Как дела́?|Хорошо́, спаси́бо.", "Как тебя́ зову́т?|Меня́ зову́т Линь.", "Bạn gặp một người lớn tuổi mà bạn chưa quen.|Здра́вствуйте!", "Bạn vừa làm quen với một người Nga.|О́чень прия́тно!"],
     mission: "Gửi lời chào đầu tiên bằng tiếng Nga cho một người bạn Nga.|Приве́т! Как дела́?|pri-VYÉT! kak đi-LÁ|Chào bạn! Bạn khỏe không?"
   },
   {
@@ -183,7 +197,7 @@ const COURSE = [
       pairs: ["ве́чер|VYÉ-chir|buổi tối / ве́тер|VYÉ-tir|gió", "печь|pyech|nướng bánh / петь|pyet|hát", "то́чка|TÓCH-ka|dấu chấm / тётка|TYÓT-ka|bà cô", "плащ|plash|áo mưa / плач|plach|tiếng khóc"]
     },
     phrases: [
-      "Здра́вствуйте!|ZĐRÁX-tvui-ti|{Dạ, chào anh chị!~Em chào anh chị ạ!}",
+      "До́брое у́тро!|ĐÓB-ra-ye ÚT-ra|Chào buổi sáng!",
       "Вам помо́чь?|vam pa-MÓCH|{Anh chị cần em giúp gì không?~Anh chị cần em giúp gì không ạ?}",
       "Посмотри́те, пожа́луйста.|pax-mat-RÍ-ti, pa-ZHÁ-lux-ta|{Mời anh chị coi thử.~Mời anh chị xem thử ạ.}",
       "Како́й разме́р?|ka-KÓI raz-MYÉR|{Anh chị mặc size nào?~Anh chị mặc cỡ nào ạ?}",
@@ -199,7 +213,7 @@ const COURSE = [
       "но́вый|NÓ-vưi|mới", "краси́вый|kra-XÍ-vưi|đẹp", "бе́лый|BYÉ-lưi|màu trắng", "чёрный|CHÓR-nưi|màu đen", "покупа́тель|pa-ku-PÁ-til|khách hàng"
     ],
     gaps: ["Вам ___?|помо́чь|разме́р,цвет", "Есть друго́й ___.|цвет|ски́дка,посмотри́те", "Сего́дня ___.|ски́дка|разме́р,друго́й", "Спаси́бо за ___!|поку́пку|ски́дка,помо́чь"],
-    react: ["Khách vừa bước vào {tiệm~cửa hàng}.|Здра́вствуйте!", "Khách đứng nhìn quanh, chưa biết chọn gì.|Вам помо́чь?", "Khách mặc thử áo, rất đẹp.|Вам о́чень идёт!", "Khách trả tiền xong.|Спаси́бо за поку́пку!"],
+    react: ["Sáng sớm, khách đầu tiên bước vào {tiệm~cửa hàng}.|До́брое у́тро!", "Khách đứng nhìn quanh, chưa biết chọn gì.|Вам помо́чь?", "Khách mặc thử áo, rất đẹp.|Вам о́чень идёт!", "Khách trả tiền xong.|Спаси́бо за поку́пку!"],
     mission: "Lần tới gặp khách Nga, hãy chào trước một câu. Còn hôm nay, gửi {hình~ảnh} một món đồ cho bạn người Nga.|Посмотри́, э́то краси́во?|pax-mat-RÍ, É-ta kra-XÍ-va|{Coi nè, cái này đẹp không?~Xem này, cái này có đẹp không?}"
   },
   {
@@ -447,7 +461,7 @@ const MEMO = {
   "такси": "Giống “taxi”, nhấn ở cuối.",
   "вам очень идет": "Nghĩa đen: “nó đi rất hợp với anh chị”.",
   "сколько это стоит": "Vừa chỉ tay vào món đồ vừa nói câu này là đủ.",
-  "привет": "Chỉ dùng với bạn bè. Với khách và người lớn tuổi có câu khác, học ở chủ đề 5.",
+  "привет": "Chỉ dùng với bạn bè. Với người lạ và người lớn tuổi thì nói: ZĐRÁX-tvui-ti.",
   "у меня болит голова": "Nghĩa đen: “ở chỗ tôi, cái đầu đau”.",
   "ты молодец": "Người Nga khen câu này rất nhiều, khen cả nam lẫn nữ."
 };

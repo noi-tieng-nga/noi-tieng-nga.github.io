@@ -7,7 +7,7 @@ const VOX = (() => {
   const hash = s => { let x = 0x811c9dc5; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 0x01000193) >>> 0; return x.toString(36).padStart(7, "0"); };
   const list = new Map(SPOKEN.split(" ").filter(Boolean).map(x => [x.slice(0, 7), x.length > 7]));   // длиннее семи знаков: есть и медленная запись
   function find(text, slow, who) {
-    const t = norm(text), names = who ? [CAST[who].v, MAIN] : [MAIN];
+    const t = norm(text), names = who ? [CAST[who].v, MAIN] : HE.test(t) ? ["m", MAIN] : [MAIN];
     for (const n of names) { const h = hash(n + t); if (list.has(h)) return { url: `voice/${h}${slow && list.get(h) ? "s" : ""}.mp3`, rate: slow && !list.get(h) ? SLOW : 1 }; }
     return null;
   }

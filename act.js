@@ -7,7 +7,9 @@ const ACT = (() => {
   const face = w => ART.face(CAST[w].face), name = w => RU_VIEW && !VIET ? w : CAST[w].vi;
   function roles(s) {
     const n = {}; if (s) s.lines.forEach(l => { if (l.who) n[l.who] = (n[l.who] || 0) + 1; });
-    const k = Object.keys(n); return k.length > 1 ? k.filter(x => n[x] > 1) : [];
+    const k = Object.keys(n), he = w => /-m$/.test(CAST[w].face), man = ME && PEOPLE[ME] && !PEOPLE[ME].f;
+    // мужчине первой предлагаем мужскую роль
+    return k.length > 1 ? k.filter(x => n[x] > 1).sort((a, b) => man ? he(b) - he(a) : 0) : [];
   }
 
   /* сравнение сказанного с фразой: ударения и ё не важны, имена не считаем — их распознают как попало */

@@ -774,3 +774,10 @@ details .btn { margin-top: 12px; }
 .tn { width: 28px; height: 18px; fill: none; stroke: #E8743F; stroke-width: 3; stroke-linecap: round; }
 .ex .mel { justify-content: flex-start; } .ex .tn, .pr .tn { width: 24px; height: 15px; }
 .tl { display: inline-flex; gap: 10px; } .tl .tn { width: 48px; height: 31px; stroke-width: 2.6; }
+/* «Нужна помощь»: кнопка на главном и лист с телефонами и крупными фразами */
+.trk-row { display: flex; justify-content: space-between; align-items: flex-start; }
+.sos-home { min-width: 60px; min-height: 48px; margin-top: -8px; padding: 0 14px; border-radius: 999px; background: #FFF4EF; color: #B3261E; font-weight: 700; font-size: 15px; letter-spacing: .04em; }
+@media (max-height: 700px) { .sos-home { min-height: 44px; margin-top: -2px; } }
+.sos-tel { display: flex; gap: 8px; margin: 10px 0 14px; } .sos-tel a { flex: 1; display: block; min-height: 64px; padding: 10px 8px; border-radius: var(--r-sm); background: #FADCD4; color: var(--text); text-align: center; text-decoration: none; }
+.sos-tel b { display: block; font-size: 26px; line-height: 1.1; } .sos-tel small { display: block; margin-top: 4px; font-size: 13px; line-height: 1.25; }
+.sos .ex b { font-size: 19px; }

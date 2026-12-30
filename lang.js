@@ -39,9 +39,14 @@ const NUMBER = VIET ? /^(?:(?:không|một|hai|ba|bốn|năm|sáu|bảy|tám|ch�
   : /^(?:(?:ноль|один|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|сорок|девяносто|сто|двести|триста|четыреста|тысяч[аи]?|миллион|[а-я]+(?:дцать|десят)|(?:пять|шесть|семь|восемь|девять)сот)(?: |$))+$/;
 const tooShort = t => { const s = t.toLowerCase().replace(/\u0301/g, "").replace(/ё/g, "е").replace(/[.,!?]/g, "").trim(); return NUMBER.test(s) || (VIET ? !/\s/.test(s) : (s.match(/[аеиоуыэюя]/g) || []).length < 2); };
 const LINES = { ask: "Куда пошёл голос?", hint: "Послушайте и выберите линию голоса" };
+// путник учит мужские формы. Кто вошёл, известно уже при открытии страницы; у другого профиля форма другая, и страница открывается заново (enter в app.js)
+const MAN = !VIET && (() => { try { const p = JSON.parse(localStorage.getItem("r1_people") || "{}")[localStorage.getItem("r1_me")]; return !!p && !p.f; } catch (e) { return false; } })();
+// «устал» и «рад» говорит мужской голос, кто бы ни учился
+const HE = VIET ? /^$/ : new RegExp("(^|\\s)(" + MALE.map(m => m[1].replace(/\u0301/g, "")).join("|") + ")(?=[\\s.,!?]|$)", "i");
+if (MAN) { COURSE.splice(0, COURSE.length, ...COURSE.map(asMan)); SOS.say = SOS.say.map(manly); }
 // курс вьетнамского кладём на место русского: дальше приложение одинаковое
 if (VIET) {
   const put = (to, from) => { Object.keys(to).forEach(k => delete to[k]); Object.assign(to, from); };
   COURSE.splice(0, COURSE.length, ...VI_COURSE); NUMS.splice(0, NUMS.length, ...VI_NUMS);
-  put(STORIES, VI_STORIES); put(CAST, VI_CAST); put(MEMO, VI_MEMO);
+  put(STORIES, VI_STORIES); put(CAST, VI_CAST); put(MEMO, VI_MEMO); put(SOS, VI_SOS);
 }

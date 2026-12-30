@@ -19,7 +19,7 @@ const trio = s => { const [ru, hint, vi] = s.split("|"); return { ru: ru.trim(),
 function storyOf(id) {
   const st = say2me(STORIES[id]);
   return st ? {
-    title: st.title,
+    title: st.title, tip: st.tip,
     lines: st.lines.map(s => { const [who, ru, hint, vi] = s.split("|"); return { who, ru, hint, vi }; }),
     qs: st.q.map(s => { const [q, a, w] = s.split("|"); return { q, a, wrong: w.split(" / ") }; })
   } : null;
@@ -102,8 +102,11 @@ function addXp(n) {
 /* ========== spaced repetition ========== */
 const STEPS = [1, 3, 7, 16, 35, 80, 180];
 function seed(items) { items.forEach(it => { if (!S.srs[it.k]) S.srs[it.k] = { s: 0, due: Date.now() + DAY * 0.7, l: 0 }; }); }
+// в пройденный урок добавили фразу: она приходит в ближайшее повторение, сначала как новая (n)
+function topUp() { LESSONS.forEach(l => { if (isDone(l.id)) (l.items || []).forEach(it => { if (!S.srs[it.k]) S.srs[it.k] = { s: 0, due: Date.now(), l: 0, n: 1 }; }); }); }
 function grade(k, ok) {
   const r = S.srs[k]; if (!r) return;
+  delete r.n;
   if (ok) { r.due = Date.now() + STEPS[Math.min(r.s, STEPS.length - 1)] * DAY * 0.95; r.s++; }
   else { r.s = 0; r.l = (r.l || 0) + 1; r.due = Date.now() + DAY * 0.4; }
 }
@@ -329,6 +332,7 @@ function buildLesson(l) {
     u.react.filter(r => known.includes(r.item) && (!r.heard || known.includes(r.heard)) && fresh(r)).forEach(r => steps.push(mkReflex(r)));
     if (canSpeak()) pick(list, 3).forEach(p => steps.push(mkSpeak(p)));
   } else {
+    if (u.story.tip) steps.push({ type: "theory", block: u.story.tip });
     steps.push({ type: "story", story: u.story });
     u.story.qs.forEach(q => steps.push(mkAsk(q)));
     if (ACT.roles(u.story).length) steps.push(ACT.step(u));
@@ -336,14 +340,14 @@ function buildLesson(l) {
   return steps;
 }
 function buildReview(items) {
-  return items.map(it => {
+  return items.flatMap(it => {
     const s = (S.srs[it.k] || { s: 0 }).s, half = Math.random() < .5;
     const st = s <= 1 ? mkChoice(it, half ? "ru2vi" : "audio")
       : it.t === "w" ? mkChoice(it, half ? "vi2ru" : "audio")
       : s > 2 && half ? mkReflex({ item: it })
       : s > 3 && tokens(it.ru).length > 1 ? mkTiles(it, "audio") : mkSay(it);
     st.srsKey = it.k;
-    return st;
+    return (S.srs[it.k] || {}).n ? [mkIntro(it), st] : [st];
   });
 }
 
@@ -771,6 +775,7 @@ function warm() {
   jobs.push(() => { ART.warm(["land-h"]); });
   // записи голоса для следующего урока: он откроется сразу со звуком, даже без интернета
   jobs.push(() => { const l = nextLesson(); if (l && S.vox !== 0) VOX.ahead(buildLesson(l).flatMap(voiced)); });
+  jobs.push(sosAhead);
   const next = () => { const j = jobs.shift(); if (!j) return box.remove(); j(); void box.offsetHeight; requestIdleCallback(next, { timeout: 2000 }); };
   document.fonts.ready.then(() => requestIdleCallback(next, { timeout: 2000 }));
 }
@@ -804,7 +809,7 @@ function homeView() {
   $("#app").innerHTML = `<section class="poster${nl && nl.u.title.length > 22 ? " long" : ""}${nl && nl.u.title.length > 36 ? " xl" : ""}">
       ${ART.trail(list.map(u => full(u) ? 2 : nl && nl.u === u ? 1 : 0), ME, nl ? unitDone(nl.u) / nl.u.lessons.length : 0)}
       ${topBar()}
-      <div class="trk">${[T("Разговор"), T("Счёт")].map((t, i) => `<button data-track="${i}" class="${S.track === i ? "on" : ""}" aria-pressed="${S.track === i}">${t}</button>`).join("")}</div>
+      <div class="trk-row"><div class="trk">${[T("Разговор"), T("Счёт")].map((t, i) => `<button data-track="${i}" class="${S.track === i ? "on" : ""}" aria-pressed="${S.track === i}">${t}</button>`).join("")}</div><button class="sos-home" id="sosOpen" aria-label="${T("Нужна помощь")}">SOS</button></div>
       <div class="po-t">${nl ? `<div class="kicker">${esc(nl.title)}</div><h1>${esc(nl.u.title)}</h1>` : `<h1>${T("Вершина ваша: курс пройден")}</h1>`}</div>
       <div class="po-b"><p>${doneU ? T("Пройдено тем: {0} из {1}", doneU, list.length) : left > 0 && !rest ? newToday() ? T("Сегодня ещё уроков: {0}, около {1} минут", left, left * 5) : T("Сегодня уроков: {0}, около {1} минут", left, left * 5) : T("Каждая тема приближает к вершине")}</p>
       ${revFirst ? `<button class="btn sun big" id="revFirst">${T("Сначала повторить · {0}", due)}</button>` : ""}
@@ -825,6 +830,7 @@ function homeView() {
   const on = (id, f) => { const b = $(id); if (b) b.onclick = f; };
   on("#allU", () => { allUnits = !allUnits; homeView(); });
   on("#actOpen", () => ACT.play(act));
+  on("#sosOpen", sosView);
   $$("[data-track]").forEach(b => b.onclick = () => { S.track = +b.dataset.track; S.open = ""; save(); homeView(); });
   if (!VIET && !lsGet("r1_region") && !homeView.asked) {   // профиль старше, чем выбор говора: спросить один раз при открытии
     homeView.asked = true; modal(`<div id="askReg"><h2>${T("На каком говоре вы говорите?")}</h2>${regionPick()}<p class="muted">${T("Весь курс будет на привычном для вас говоре. Поменять можно в профиле.")}</p></div>`);
@@ -857,7 +863,7 @@ function unitCard(u) {
 
 const exs = list => `<div class="exs">${(list || []).map(s => { const [ru, hint, vi] = s.split("|"); return `<button class="ex" data-say="${esc(ru)}"><span class="ex-ic">${ICON("sound")}</span><span><b>${esc(ru)}</b><i>${reading(ru, hint)}</i><small>${esc(vi)}</small></span></button>`; }).join("")}</div>`;
 function cheatSheet(u) {
-  modal(`<div class="kicker">${T("Шпаргалка")}</div><h2 class="p-h">${esc(u.title)}</h2>` + (u.tips || []).map(b => `<h3 class="m-h">${esc(b.h)}</h3><div class="theory">${b.t}</div>${exs(b.ex)}`).join("")
+  modal(`<div class="kicker">${T("Шпаргалка")}</div><h2 class="p-h">${esc(u.title)}</h2>` + [...(u.tips || []), ...(u.story && u.story.tip ? [u.story.tip] : [])].map(b => `<h3 class="m-h">${esc(b.h)}</h3><div class="theory">${b.t}</div>${exs(b.ex)}`).join("")
     + (u.letters ? `<h3 class="m-h">${esc(u.letters.h)}</h3><div class="theory">${u.letters.t}</div><div class="abc">${u.letters.list.map(x => `<button class="ex" data-say="${esc(x.ru)}"><b>${esc(x.ch)}</b><i>${esc(x.snd)}</i></button>`).join("")}</div>` : "")
     + (u.phrases.length ? `<h3 class="m-h">${T("Фразы темы")}</h3><div class="wlist">${u.phrases.map(wordRow).join("")}</div>` : "") + `<h3 class="m-h">${T("Слова темы")}</h3><div class="wlist">${u.words.map(wordRow).join("")}</div>` + missionHtml(u));
 }
@@ -885,6 +891,19 @@ function wordRow(it) {
 }
 
 let dictQ = "", dictAll = false;
+/* ========== «Нужна помощь»: доступна с первого дня, тема при этом может быть закрыта ========== */
+const SOS_SAY = SOS.say.map(ru => COURSE.flatMap(u => [...u.phrases, ...u.tips.flatMap(t => t.ex || [])]).find(s => s.split("|")[0] === ru)).filter(Boolean).map(VI);
+function sosView() {
+  modal(`<div class="sos"><h2 class="p-h">${T("Нужна помощь")}</h2><h3 class="m-h">${esc(SOS.where)}</h3><div class="sos-tel">${SOS.tel.map(s => { const [n, who] = VI(s).split("|"); return `<a href="tel:${n}"><b>${n}</b><small>${esc(who)}</small></a>`; }).join("")}</div>
+    <p class="muted">${T("Нажмите на фразу, и она прозвучит. Или покажите экран тому, кто рядом.")}</p>${exs(SOS_SAY)}</div>`);
+}
+// записи этих фраз кладём на телефон заранее: помощь нужна и без интернета. Сохраняет их sw.js, поэтому ждём, когда он возьмёт страницу
+function sosAhead() {
+  if (S.vox === 0 || !("serviceWorker" in navigator)) return;
+  const go = () => VOX.ahead(SOS_SAY.map(s => [s.split("|")[0]]));
+  if (navigator.serviceWorker.controller) go(); else navigator.serviceWorker.addEventListener("controllerchange", go, { once: true });
+}
+
 function dictView() {
   const units = UNITS;
   const total = units.reduce((n, u) => n + [...u.words, ...u.phrases].filter(it => ITEMS.get(it.k) === it).length, 0);
@@ -1044,8 +1063,8 @@ function drawLogin() {
   }
 }
 function enter(who) {
-  lsSet(ME_KEY, who); if (PEOPLE[who].l !== MY) return location.reload();   // профиль с другим курсом: надписи и уроки собираются заново
-  ME = who; S = load();
+  lsSet(ME_KEY, who); if (PEOPLE[who].l !== MY || (!VIET && !PEOPLE[who].f !== MAN)) return location.reload();   // другой курс или другой род: надписи и уроки собираются заново
+  ME = who; S = load(); topUp();
   $("#login").hidden = true; $("#login").innerHTML = ""; document.body.classList.remove("in-login");
   S.tab = "home"; save(); render(); warm(); window.scrollTo(0, 0); PHOTO.shared();
 }
@@ -1130,7 +1149,7 @@ document.addEventListener("keydown", e => {
     let go = null; try { go = sessionStorage.getItem("r1_new"); sessionStorage.removeItem("r1_new"); } catch (e) {}
     showLogin(get ? "get" : "who"); if (go) toNew(); return;
   }
-  ME = who; S = load();
+  ME = who; S = load(); topUp();
   render(); warm(); PHOTO.shared();
   if (get) PWA.sheet();
 })();
