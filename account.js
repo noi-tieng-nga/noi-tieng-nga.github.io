@@ -69,7 +69,9 @@ const ACC = (() => {
   function merge(a, b) {
     const later = (x, y) => (y.updatedAt || 0) > (x.updatedAt || 0) ? y : x, dayNum = s => { const [y, m, d] = String(s.lastDay || "0-0-0").split("-").map(Number); return y * 372 + m * 31 + d; };
     const out = { ...later(a, b) }, run = dayNum(b) > dayNum(a) || (dayNum(b) === dayNum(a) && b.streak > a.streak) ? b : a;
-    ["streak", "lastDay"].forEach(k => out[k] = run[k]);
+    ["streak", "lastDay", "freeze", "saved"].forEach(k => out[k] = run[k]);
+    out.days = { ...a.days }; Object.entries(b.days || {}).forEach(([k, v]) => { out.days[k] = Math.min(v, out.days[k] || v); });   // занятие (1) важнее заморозки (2)
+    out.facts = [...new Set([...(a.facts || []), ...(b.facts || [])])];
     ["xp", "best"].forEach(k => out[k] = Math.max(a[k] || 0, b[k] || 0));
     if (a.day === b.day) out.dayXp = Math.max(a.dayXp || 0, b.dayXp || 0); else Object.assign(out, { day: run.day, dayXp: run.dayXp });
     if (a.newDay === b.newDay) out.newIds = [...new Set([...a.newIds, ...b.newIds])]; else Object.assign(out, { newDay: run.newDay, newIds: run.newIds });

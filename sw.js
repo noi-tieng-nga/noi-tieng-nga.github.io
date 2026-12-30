@@ -1,12 +1,12 @@
 // Офлайн-кэш курса. При изменении файлов курса увеличьте версию.
-const CACHE = "rus-v14";
-const FILES = ["./", "index.html", "style.css", "text.js", "icons.js", "art.js", "character.js", "voice.js", "course.js", "numbers.js", "stories.js", "vi-course.js", "vi-numbers.js", "vi-stories.js", "lang.js", "vox.js", "act.js", "photo.js", "net.js", "account.js", "mic.js", "live.js", "qr.js", "room.js", "talk.js", "app.js", "pwa.js", "icon.svg", "icons/r-192.png", "icons/r-512.png", "icons/r-mask-512.png", "icons/r-apple-180.png", "manifest.webmanifest", "manifest-ru.webmanifest", "icon-vi.svg", "icons/v-192.png", "icons/v-512.png", "icons/v-mask-512.png", "icons/v-apple-180.png"];
+const CACHE = "rus-v15";
+const FILES = ["./", "index.html", "style.css", "text.js", "icons.js", "art.js", "character.js", "voice.js", "course.js", "numbers.js", "stories.js", "vi-course.js", "vi-numbers.js", "vi-stories.js", "lang.js", "vox.js", "sfx.js", "facts.js", "joy.js", "act.js", "photo.js", "net.js", "account.js", "mic.js", "live.js", "qr.js", "room.js", "talk.js", "app.js", "pwa.js", "icon.svg", "icons/r-192.png", "icons/r-512.png", "icons/r-mask-512.png", "icons/r-apple-180.png", "manifest.webmanifest", "manifest-ru.webmanifest", "icon-vi.svg", "icons/v-192.png", "icons/v-512.png", "icons/v-mask-512.png", "icons/v-apple-180.png"];
 
 // Картинки меняются редко, поэтому лежат отдельно и при обновлении приложения заново не качаются. Поменяли картинку — увеличьте версию.
-const ART = "rus-img-2";
-const PICS = ["bear_idle", "bear_success", "bear_error", "bear_listen", "bear_reward", "dragon_idle", "dragon_success", "dragon_error", "dragon_listen"].map(k => "assets/characters/" + k + ".webp");
+const ART = "rus-img-3";
+const PICS = ["bear_idle", "bear_success", "bear_error", "bear_listen", "bear_reward", "dragon_idle", "dragon_success", "dragon_error", "dragon_listen"].flatMap(k => ["", "-s"].map(x => "assets/characters/" + k + x + ".webp"));
 // Записи голоса: слово сохраняется, когда прозвучало впервые или когда открыт его урок. Перезаписали голос — увеличьте версию.
-const VOICE = "rus-voice-1", KEEP = [ART, VOICE];
+const VOICE = "rus-voice-2", KEEP = [ART, VOICE];
 const pics = () => caches.open(ART).then(c => Promise.all(PICS.map(u => c.match(u).then(r => r || c.add(u)))));
 
 self.addEventListener("install", e => {
@@ -26,7 +26,7 @@ self.addEventListener("fetch", e => {
   })());
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
   if (/\/assets\/characters\/[^/]+\.webp$/.test(new URL(req.url).pathname)) return e.respondWith(caches.match(req, { ignoreSearch: true }).then(r => r || fetch(req)));
-  if (/\/voice\/.+\.mp3$/.test(new URL(req.url).pathname)) return e.respondWith(caches.open(VOICE).then(c => c.match(req, { ignoreSearch: true }).then(r => r || fetch(req).then(n => { if (n.ok) c.put(req, n.clone()); return n; }))));
+  if (/\/assets\/audio\/.+\.mp3$/.test(new URL(req.url).pathname)) return e.respondWith(caches.open(VOICE).then(c => c.match(req, { ignoreSearch: true }).then(r => r || fetch(req).then(n => { if (n.ok) c.put(req, n.clone()); return n; }))));
   e.respondWith(new Promise(resolve => {
     let done = false;
     const fromCache = () => caches.match(req, { ignoreSearch: true });

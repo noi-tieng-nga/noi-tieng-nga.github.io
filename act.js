@@ -60,7 +60,7 @@ const ACT = (() => {
   const down = () => R.body.scrollTo({ top: R.body.scrollHeight, behavior: CALM.matches ? "auto" : "smooth" });
   function step() {
     const l = R.s.lines[R.i], run = ++R.run; R.skip = null; R.busy = false;
-    if (P.mode === "role") $("#pFill").style.transform = `scaleX(${R.i / R.s.lines.length})`;
+    if (P.mode === "role") fill(R.i / R.s.lines.length);
     if (!l) return end();
     if (l.who === R.me) return myLine(l);
     $("#aMe").innerHTML = ""; bubble(l); down(); setGo(T("Дальше"), true);
@@ -159,7 +159,7 @@ const ACT = (() => {
       ${R.mem ? "" : R.said || !heard ? `<button class="btn primary big" id="aMem">${T("Теперь по памяти")}</button>` : `<button class="btn primary big" id="aRe">${T("Сыграть вслух")}</button>`}
       ${other ? `<button class="btn" id="aSwap">${T("Сыграть за героя «{0}»", esc(name(other)))}</button>` : ""}</div>`;
     const m = $("#aMem"), w = $("#aSwap"); if (m) m.onclick = () => start(R.me, true); const re = $("#aRe"); if (re) re.onclick = () => start(R.me, false); if (w) w.onclick = () => start(other, false);
-    if (P.mode === "role") $("#pFill").style.transform = "scaleX(1)";
+    if (P.mode === "role") fill(1);
     R.body.scrollTop = 0; setGo(T("Готово"), true);
   }
   function quiet() {
@@ -168,7 +168,7 @@ const ACT = (() => {
     R.busy = false;
   }
   return {
-    roles, name, match, open, tape, REC_OK, HELP,
+    roles, name, match, open, tape, REC_OK, HELP, busy: () => !!TAPE || !!(R && R.busy) || !!REC,
     // нажали нижнюю кнопку: true — ведём диалог дальше, false — роль закончена или пропущена
     next() { if (!R || R.phase !== "play") return false; if (R.skip) { const f = R.skip; hush(); f(); } else commit(); return true; },
     stop() { tapeOff(); if (!R) return; R.run++; quiet(); R = null; },

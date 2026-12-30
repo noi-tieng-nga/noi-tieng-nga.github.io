@@ -1,8 +1,8 @@
 /* Какой язык учим. MY (кто держит телефон) определяет text.js: "vi" — вьетнамка учит русский, "ru" — русский учит вьетнамский.
    Каркас один на оба курса: в app.js поле ru это фраза, которую учат, vi — перевод на родной язык, hint — как прочитать. */
 const VIET = MY === "ru";
-const LANG = VIET ? { tag: "vi-VN", re: /^vi([-_]|$)/i, good: /Natural|Google|HoaiMy|Linh/i, main: "h", file: "tieng-viet" }
-  : { tag: "ru-RU", re: /^ru([-_]|$)/i, good: /Natural|Google|Milena|Svetlana/i, main: "s", file: "tieng-nga" };
+const LANG = VIET ? { tag: "vi-VN", re: /^vi([-_]|$)/i, good: /Natural|Google|HoaiMy|Linh/i, main: "d", file: "tieng-viet" }
+  : { tag: "ru-RU", re: /^ru([-_]|$)/i, good: /Natural|Google|Milena|Svetlana/i, main: "b", file: "tieng-nga" };
 
 /* числа по-вьетнамски, как говорят на юге: ngàn, lẻ, mốt, lăm */
 const VN = "không một hai ba bốn năm sáu bảy tám chín".split(" ");
@@ -41,8 +41,8 @@ const tooShort = t => { const s = t.toLowerCase().replace(/\u0301/g, "").replace
 const LINES = { ask: "Куда пошёл голос?", hint: "Послушайте и выберите линию голоса" };
 // путник учит мужские формы. Кто вошёл, известно уже при открытии страницы; у другого профиля форма другая, и страница открывается заново (enter в app.js)
 const MAN = !VIET && (() => { try { const p = JSON.parse(localStorage.getItem("r1_people") || "{}")[localStorage.getItem("r1_me")]; return !!p && !p.f; } catch (e) { return false; } })();
-// «устал» и «рад» говорит мужской голос, кто бы ни учился
-const HE = VIET ? /^$/ : new RegExp("(^|\\s)(" + MALE.map(m => m[1].replace(/\u0301/g, "")).join("|") + ")(?=[\\s.,!?]|$)", "i");
+// Медведь говорит мужским голосом, поэтому «устала» и «рада» произносит женский
+const SHE = VIET ? /^$/ : new RegExp("(^|\\s)(" + MALE.map(m => m[0].replace(/\u0301/g, "")).join("|") + ")(?=[\\s.,!?]|$)", "i");
 if (MAN) { COURSE.splice(0, COURSE.length, ...COURSE.map(asMan)); SOS.say = SOS.say.map(manly); }
 // курс вьетнамского кладём на место русского: дальше приложение одинаковое
 if (VIET) {

@@ -68,7 +68,7 @@ const LESSON = Object.fromEntries(LESSONS.map(l => [l.id, l]));
 const PEOPLE = {}, PEOPLE_KEY = "r1_people", ME_KEY = "r1_me";
 const DEF = { done: {}, srs: {}, xp: 0, streak: 0, best: 0, lastDay: "", day: "", dayXp: 0, goal: 30, rate: 0.9, voice: "",
   mine: {}, auto: true, sound: true, speakEx: true, unlockAll: false, seenIntro: false, tab: "home", open: "", updatedAt: 0,
-  newDay: "", newIds: [], newPerDay: 2, track: 0 };
+  newDay: "", newIds: [], newPerDay: 2, track: 0, freeze: 1, days: {}, saved: "", facts: [], gift: "" };
 const fresh = () => JSON.parse(JSON.stringify(DEF));
 let ME = null, S = fresh();
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -108,21 +108,18 @@ function learnBtn(a, text, b, to) {
 }
 function load() {
   try { const raw = lsGet(stateKey()); if (raw) return revive(JSON.parse(raw)); } catch (e) {}
-  return fresh();
+  return Object.assign(fresh(), { xp: START_XP, day: today(), dayXp: START_XP });   // новый профиль начинает не с нуля: первый шаг уже сделан
 }
+const START_XP = 5;
 function save() { S.updatedAt = Date.now(); lsSet(stateKey(), JSON.stringify(S)); ACC.touch(); }
 
-function streakNow() {
-  if (!S.lastDay) return 0;
-  return (S.lastDay === today() || S.lastDay === dayStr(Date.now() - DAY)) ? S.streak : 0;
-}
+const streakNow = () => JOY.streak();
 const dayXp = () => S.day === today() ? S.dayXp : 0;
 function addXp(n) {
   const t = today();
   if (S.day !== t) { S.day = t; S.dayXp = 0; }
   S.dayXp += n; S.xp += n;
-  if (S.lastDay !== t) { S.streak = S.lastDay === dayStr(Date.now() - DAY) ? S.streak + 1 : 1; S.lastDay = t; }
-  S.best = Math.max(S.best || 0, S.streak);
+  JOY.mark();
   save();
 }
 
@@ -194,11 +191,13 @@ function utter(text, slow) {
 let sayT, sayRun = 0, sayKeep;
 function hush() { clearTimeout(sayT); sayRun++; VOX.stop(); if (TTS) speechSynthesis.cancel(); }
 // onLine(i) — какая строка звучит сейчас, onLine(-1) — закончили
-// who — кто говорит в истории: у каждого свой голос. Сначала живая запись, голос телефона — запасной
+// who — кто говорит в истории: у каждого свой голос
+// Курс говорит только записями. Голос телефона остался для «Моих фраз»: их человек добавил сам, и записи для них нет
 function say(text, slow, onLine, who) {
   if (!text || !text.length) return;
-  if (S.vox !== 0) { hush(); if (VOX.say([].concat(text), { slow, rate: S.rate / .9, who: who && [].concat(who) }, onLine, () => sayPhone(text, slow, onLine))) return; }
-  sayPhone(text, slow, onLine);
+  hush();
+  const lost = () => { toast(T("Звук не загрузился. Проверьте интернет.")); if (onLine) onLine(-1); };
+  if (!VOX.say([].concat(text), { slow, rate: S.rate / .9, who: who && [].concat(who) }, onLine, lost)) sayPhone(text, slow, onLine);
 }
 function sayPhone(text, slow, onLine) {
   if (!TTS) return;
@@ -219,22 +218,7 @@ function sayPhone(text, slow, onLine) {
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const canSpeak = () => !!SR && S.speakEx;
 
-let AC;
-function beep(ok) {
-  if (!S.sound) return;
-  try {
-    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
-    const t = AC.currentTime;
-    (ok ? [660, 990] : [260, 200]).forEach((f, i) => {
-      const o = AC.createOscillator(), g = AC.createGain(), s = t + i * 0.09;
-      o.type = ok ? "sine" : "triangle"; o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(0.14, s + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, s + 0.2);
-      o.connect(g).connect(AC.destination); o.start(s); o.stop(s + 0.22);
-    });
-  } catch (e) {}
-  const touched = !navigator.userActivation || navigator.userActivation.hasBeenActive;
-  if (navigator.vibrate && touched) try { navigator.vibrate(ok ? 12 : 60); } catch (e) {}
-}
+const beep = ok => SFX.play(ok ? "ok" : "bad", P && P.combo);
 
 /* ========== exercise builders ========== */
 function distract(item, field, pool, n = 3) {
@@ -416,10 +400,10 @@ function startReview(force) {
   openPlayer();
 }
 function openPlayer() {
-  $("#player").hidden = false; document.body.classList.add("in-player");
+  $("#player").hidden = false; document.body.classList.add("in-player"); $("#player").classList.remove("flow"); $("#pCombo").hidden = true;
   $("#go").onclick = goClick; $("#pAlt").hidden = true; $("#pAlt").textContent = T("К курсу");
   renderStep();
-  if (S.vox !== 0) VOX.ahead(P.steps.flatMap(voiced));
+  VOX.ahead(P.steps.flatMap(voiced));
 }
 function closePlayer() {
   if (P) clearTimeout(P.clock);
@@ -429,14 +413,15 @@ function closePlayer() {
   P = null; render(); ACC.sync();
 }
 function setGo(text, enabled) { const g = $("#go"); g.textContent = text; g.disabled = !enabled; }
+const fill = x => { $("#pFill").style.width = Math.round(x * 1000) / 10 + "%"; };
 const listen = (text, who) => `<div class="listen">${hero("listening")}${audioBtns(text, who)}</div>`;
 function audioBtns(text, who) {
   const w = who ? ` data-who="${esc(who.join("|"))}"` : "";
-  return `<div class="aud"><button class="round" data-say="${esc(text)}"${w} aria-label="${T("Слушать")}">${ICON("sound")}</button><button class="round sm" data-slow="${esc(text)}"${w} aria-label="${T("Медленно")}">${ICON("slow")}</button></div>`;
+  return `<div class="aud"><button class="round" data-say="${esc(text)}"${w} aria-label="${T("Слушать")}">${ICON("sound")}</button><button class="round sm slow" data-slow="${esc(text)}"${w} aria-label="${T("Медленно")}">0.75×</button></div>`;
 }
 
 function storyHtml(s) {
-  return `<div class="story">${s.lines.map(l => `<div class="st-line"><button class="st-tx" data-line="${esc(l.ru)}" data-who="${esc(l.who)}"><i>${esc(ACT.name(l.who))}</i><b>${esc(l.ru)}</b><em>${esc(l.hint)}</em><small hidden>${esc(l.vi)}</small></button><button class="round sm st-slow" data-slow="${esc(l.ru)}" data-who="${esc(l.who)}" aria-label="${T("Медленно")}">${ICON("slow")}</button></div>`).join("")}</div>`;
+  return `<div class="story">${s.lines.map(l => `<div class="st-line"><button class="st-tx" data-line="${esc(l.ru)}" data-who="${esc(l.who)}"><i>${esc(ACT.name(l.who))}</i><b>${esc(l.ru)}</b><em>${esc(l.hint)}</em><small hidden>${esc(l.vi)}</small></button><button class="round sm slow st-slow" data-slow="${esc(l.ru)}" data-who="${esc(l.who)}" aria-label="${T("Медленно")}">0.75×</button></div>`).join("")}</div>`;
 }
 function bindStory(root) {
   $$(".st-tx", root).forEach(b => b.onclick = () => { const t = $("small", b); t.hidden = !t.hidden; if (!t.hidden) say(b.dataset.line, false, null, b.dataset.who); });
@@ -448,7 +433,9 @@ function renderStep() {
   keepPart();
   clearTimeout(P.clock); P.open = false; P.answered = false; P.sel = null; P.ans = []; P.miss = 0;
   $("#sheet").className = "sheet"; $("#sheet").innerHTML = "";
-  $("#pFill").style.transform = `scaleX(${P.i / P.steps.length})`;
+  fill(P.i / P.steps.length);
+  // половина урока: дальше можно и завтра, место сохранится
+  if (P.mode === "lesson" && !P.half && P.steps.length > 11 && P.i === P.steps.length >> 1) { P.half = true; toast(T("Полпути! Можно передохнуть, место сохранится")); }
   $("#pTag").textContent = P.mode === "review" ? T("Повторение") : P.lesson.u.title + " · " + P.lesson.title;
   setGo(T("Проверить"), false);
   let h = "";
@@ -485,7 +472,7 @@ function renderStep() {
       setGo(T("Показать ответ"), true); break;
     case "story":
       h = `<div class="kicker">${T("Диалог")}</div><h2 class="p-h">${esc(st.story.title)}</h2>
-        <div class="st-bar"><button class="btn" data-all="0">▶ ${T("Слушать всё")}</button><button class="btn" data-all="1">${ICON("slow")} ${T("Медленно")}</button></div>
+        <div class="st-bar"><button class="btn" data-all="0">▶ ${T("Слушать всё")}</button><button class="btn" data-all="1">0.75× ${T("Медленно")}</button></div>
         <p class="hint">${T("Сначала послушайте. Нажмите на строку, чтобы увидеть перевод")}</p>${storyHtml(st.story)}`;
       setGo(T("К вопросам"), true); break;
     case "choice": {
@@ -587,7 +574,7 @@ function reveal(st) {
 }
 function rated(st, ok) {
   if (!P || P.steps[P.i] !== st || !P.open) return;
-  beep(ok); record(st, ok); hush(); P.checkedAt = 0; P.i++; P.i >= P.steps.length ? finish() : renderStep();
+  record(st, ok); beep(ok); hush(); P.checkedAt = 0; P.i++; P.i >= P.steps.length ? finish() : renderStep();
 }
 
 function drawTiles(st) {
@@ -615,7 +602,7 @@ function matchTap(st, b) {
       [L, R].forEach(x => { x.classList.remove("sel"); x.classList.add("done"); });
       P.matched++;
       if (P.matched === st.items.length) {
-        P.answered = true; beep(true); record(st, P.miss <= 1);
+        P.answered = true; record(st, P.miss <= 1); beep(true);
         setGo(T("Дальше"), true);
       }
     } else {
@@ -668,6 +655,7 @@ function listenSpeak(st) {
 }
 
 function record(st, ok) {
+  JOY.combo(ok);
   if (!st.retry) { P.total++; if (ok) P.correct++; if (st.srsKey) grade(st.srsKey, ok); }
   // повтор ошибки встаёт в конец, но перед ролью: роль всегда последняя
   if (!ok && !st.retry) P.steps.splice(P.steps.length - (P.steps[P.steps.length - 1].type === "role"), 0, { ...reshuffle(st), retry: true });
@@ -699,10 +687,13 @@ function check() {
   record(st, ok); beep(ok);
   const sh = $("#sheet");
   sh.className = "sheet show " + (ok ? "ok" : "bad");
-  sh.innerHTML = `${hero(ok ? "success" : "error")}<div class="sh-b"><div class="sh-t">${ok ? "✓ " + PRAISE[Math.random() * PRAISE.length | 0] : "✗ " + T("Правильный ответ:")}</div>
+  sh.innerHTML = `${hero(ok ? "success" : "error")}<div class="sh-b"><div class="sh-t">${ok ? "✓ " + JOY.praise() : "✗ " + T("Правильный ответ:")}</div>
     ${ok && st.type === "choice" && st.mode !== "vi2ru" ? "" : sayText ? `<button class="sh-a" data-say="${esc(sayText)}"${st.who ? ` data-who="${esc(st.who.join("|"))}"` : ""}>${ICON("sound")} ${esc(right)}</button>` : `<div class="sh-a">${esc(right)}</div>`}
     ${note ? `<div class="sh-n">${esc(note)}</div>` : ""}
     ${!ok ? `<div class="sh-n dim">${T("Это задание вернётся в конце урока")}</div>` : ""}</div>`;
+  if (P.combo > 2) $(".ac", sh).classList.add("hot");
+  // шторка ложится поверх урока, ничего не сдвигая; под ней остаётся место, чтобы закрытое можно было прокрутить
+  const body = $("#pBody"), pad = document.createElement("i"); pad.className = "p-pad"; pad.style.cssText = `top:${body.scrollHeight - 1}px;height:${Math.max(0, sh.offsetHeight - $(".p-foot").offsetHeight)}px`; body.append(pad);
   if (S.auto && sayText) say(sayText.split("|"), false, null, st.who);
   setGo(T("Дальше"), true);
 }
@@ -739,16 +730,17 @@ function finish() {
     S.done[l.id] = { best: Math.max(pct, (S.done[l.id] || {}).best || 0), at: Date.now() };
     title = topic ? (nextLesson() ? T("Тема пройдена!") : T("Курс пройден!")) : pct >= 90 ? T("Превосходно!") : pct >= 70 ? T("Хорошая работа!") : T("Урок пройден");
     sub = topic ? (nextLesson() ? T("Следующая тема открыта.") : T("Вы прошли весь курс. Продолжайте повторять слова каждый день.")) : l.items ? T("Новое добавлено в повторение и вернётся завтра.") : T("Продолжайте в том же духе.");
-    if (topic) xp += 20;
+    if (topic) { xp += 20; S.freeze = Math.min(2, S.freeze + 1); }
     if (again) { xp = Math.max(2, Math.round(xp / 3)); sub = T("Урок пройден повторно, очков меньше, чем за новый."); }
   }
   addXp(xp);
   const nl = nextLesson(), due = dueItems().length;
-  $("#pFill").style.transform = "scaleX(1)";
+  fill(1); $("#player").classList.remove("flow"); $("#pCombo").hidden = true;
   $("#sheet").className = "sheet";
   $("#pBody").innerHTML = `<div class="result">
-    ${AppCharacter.pair("success", "reward")}
+    ${AppCharacter.pair("success", "idle")}
     <h2>${title}</h2><p>${sub}</p>
+    <div id="gift" class="gift"><i>${ICON("doll")}</i><div><b>${T("Открываем матрёшку…")}</b></div></div>
     <div class="res-stats"><div><b>+${xp}</b>${T("очков")}</div><div><b>${P.correct}/${P.total}</b>${T("с первого раза")}</div><div><b>${streakNow()}</b>${T("дней подряд")}</div></div>
     ${l && l === l.u.lessons[l.u.lessons.length - 1] ? missionHtml(l.u) : ""}
   </div>`;
@@ -758,7 +750,7 @@ function finish() {
     : nl ? [T("Дальше: {0}", nl.title), () => startLesson(nl)] : [T("К курсу"), closePlayer];
   const g = $("#go"); g.textContent = text; g.disabled = false; g.onclick = () => { g.onclick = goClick; then(); };
   $("#pAlt").hidden = false;
-  P.finished = true;
+  P.finished = true; JOY.reveal($("#pBody"));
 }
 
 /* дело в жизни: урок заканчивается не в приложении, а в настоящем сообщении или разговоре */
@@ -779,7 +771,7 @@ function render() {
 }
 const CALM = matchMedia("(prefers-reduced-motion: reduce)");
 // в уроке персонаж один: дракон там, где учат вьетнамский, медведь там, где учат русский
-const HERO = VIET ? "dragon" : "bear", hero = (state, size) => AppCharacter({ type: HERO, state, size });
+const HERO = VIET ? "dragon" : "bear", hero = (state, small = true) => AppCharacter({ type: HERO, state, small });
 // Пока человек смотрит на первый экран, в паузах готовим остальные: размеры букв и позы персонажей.
 // Иначе первое открытие каждой вкладки подвисает.
 let warmed = false;
@@ -790,9 +782,9 @@ function warm() {
   const abc = "АБВГДЕабвгдежзийклмнопрстуфхцчшщыьэюя 0123456789 aăâbcdđeêghiklmnoôơpqrstuưvxy áàảãạếềểễệ";
   const jobs = "46/600/-.05 42/600/-.045 40/750/-.025 38/600/-.04 36/600/-.045 34/600/-.045 31/600/-.045 27/600/-.045 27/700/-.03 21/650/0 18/600/0 18/700/0 17/600/0 17/500/0 17/650/0 17/700/0 16/600/0 16/500/0 15/600/0 15/500/0 14/650/0 14/600/0 13/700/0 12/600/0 12/500/0 12/400/0"
     .split(" ").map(k => () => { const [z, w, l] = k.split("/"); box.innerHTML = `<p style="font-size:${z}px;font-weight:${w};letter-spacing:${l}em">${abc}</p>`; });
-  jobs.push(() => { AppCharacter.warm(HERO); }, () => { AppCharacter.warm(VIET ? "bear" : "dragon"); });
+  jobs.push(() => { AppCharacter.warm(HERO, true); }, () => { AppCharacter.warm(HERO); });
   // записи голоса для следующего урока: он откроется сразу со звуком, даже без интернета
-  jobs.push(() => { const l = nextLesson(); if (l && S.vox !== 0) VOX.ahead(buildLesson(l).flatMap(voiced)); });
+  jobs.push(() => { const l = nextLesson(); if (l) VOX.ahead(buildLesson(l).flatMap(voiced)); });
   jobs.push(sosAhead);
   const next = () => { const j = jobs.shift(); if (!j) return box.remove(); j(); void box.offsetHeight; requestIdleCallback(next, { timeout: 2000 }); };
   document.fonts.ready.then(() => requestIdleCallback(next, { timeout: 2000 }));
@@ -814,7 +806,7 @@ function go(tab) { S.tab = tab; save(); render(); window.scrollTo(0, 0); }
 
 function topBar() {
   const dx = dayXp(), pct = Math.min(100, Math.round(dx / S.goal * 100));
-  return `<div class="topbar"><button class="tb-me" id="tbMe" title="${T("Профиль")}">${ART.badge(PEOPLE[ME].name)}</button><div class="tb-hi">${PEOPLE[ME].name}<small>${streakNow() ? T("Дней подряд: {0}", streakNow()) : T("Начнём сегодня")}</small></div>
+  return `<div class="topbar"><button class="tb-me" id="tbMe" title="${T("Профиль")}">${ART.badge(PEOPLE[ME].name)}</button><div class="tb-hi">${PEOPLE[ME].name}</div><button class="tb-sk${S.lastDay === today() ? " on" : ""}" id="tbSk" aria-label="${T("Дней подряд: {0}", streakNow())}">${ICON("flame")}${streakNow() || ""}</button>
     <div class="tb-goal" title="${T("Цель дня")}"><div class="goal-ring" style="--p:${pct}"></div><span>${T("{0} из {1}", dx, S.goal)}</span></div></div>`;
 }
 
@@ -823,14 +815,13 @@ let allUnits = false;
 function homeView() {
   const nl = nextLesson(), due = dueItems().length, rest = limitHit(), revFirst = due >= REVIEW_FIRST, list = TRACKS[S.track];
   const doneAll = LESSONS.filter(l => isDone(l.id)).length, full = u => unitDone(u) === u.lessons.length, doneU = list.filter(full).length;
-  const left = newLimit() - newToday(), act = ACT.pick(list), part = !!partOf(nl), at = nl ? nl.u.n : 0;
+  const act = ACT.pick(list), part = !!partOf(nl), at = nl ? nl.u.n : 0;
   $("#app").innerHTML = `<section class="home">
       ${topBar()}
       <div class="trk-row"><div class="trk">${[T("Разговор"), T("Счёт")].map((t, i) => `<button data-track="${i}" class="${S.track === i ? "on" : ""}" aria-pressed="${S.track === i}">${t}</button>`).join("")}</div><button class="sos-home" id="sosOpen" aria-label="${T("Нужна помощь")}">SOS</button></div>
-      ${hero(nl ? "idle" : "reward")}
+      <div class="meet"><button id="pet" aria-label="${T("Погладить")}">${hero(nl ? "idle" : "reward", false)}</button><p class="say">${esc(JOY.hello())}</p></div>
       ${nl ? `<div class="kicker">${esc(nl.title)}</div><h1${nl.u.title.length > 22 ? ' class="long"' : ""}>${esc(nl.u.title)}</h1>` : `<h1>${T("Курс пройден!")}</h1>`}
-      <div class="way"><i style="width:${Math.round(list.reduce((n, u) => n + unitDone(u) / u.lessons.length, 0) / list.length * 100)}%"></i></div>
-      <p>${doneU ? T("Пройдено тем: {0} из {1}", doneU, list.length) : left > 0 && !rest ? newToday() ? T("Сегодня ещё уроков: {0}, около {1} минут", left, left * 5) : T("Сегодня уроков: {0}, около {1} минут", left, left * 5) : T("Каждая тема приближает к живому разговору")}</p>
+      ${nl ? `${JOY.way(nl.u)}<p>${JOY.goal(nl)}</p>` : `<p>${T("Пройдено тем: {0} из {1}", doneU, list.length)}</p>`}
       ${revFirst ? `<button class="btn sun big" id="revFirst">${T("Сначала повторить · {0}", batchOf(due))}</button>` : ""}
       ${nl && rest ? `<p><b>${T("На сегодня нового хватит.")}</b> ${T("Завтра продолжим.")}</p><button class="link" id="cont">${T("Всё равно продолжить")}</button>`
         : nl ? `<button class="btn ${revFirst ? "ghost" : "sun"} big" id="cont">${part ? T("Закончить урок") : doneAll ? T("Продолжить") : T("Начать")}</button>` : ""}</section>
@@ -849,7 +840,8 @@ function homeView() {
   const on = (id, f) => { const b = $(id); if (b) b.onclick = f; };
   on("#allU", () => { allUnits = !allUnits; homeView(); });
   on("#actOpen", () => ACT.play(act));
-  on("#sosOpen", sosView);
+  on("#sosOpen", sosView); on("#tbSk", JOY.open);
+  on("#pet", () => { const a = $("#pet .ac"); if (a.classList.contains("is-success")) return; SFX.play("star"); AppCharacter.to(a, "success"); setTimeout(() => AppCharacter.to(a, "idle"), 1500); });
   $$("[data-track]").forEach(b => b.onclick = () => { S.track = +b.dataset.track; S.open = ""; save(); homeView(); });
   if (!VIET && !lsGet("r1_region") && !homeView.asked) {   // профиль старше, чем выбор говора: спросить один раз при открытии
     homeView.asked = true; modal(`<div id="askReg"><h2>${T("На каком говоре вы говорите?")}</h2>${regionPick()}<p class="muted">${T("Весь курс будет на привычном для вас говоре. Поменять можно в профиле.")}</p></div>`);
@@ -920,7 +912,7 @@ function sosView() {
 }
 // записи этих фраз кладём на телефон заранее: помощь нужна и без интернета. Сохраняет их sw.js, поэтому ждём, когда он возьмёт страницу
 function sosAhead() {
-  if (S.vox === 0 || !("serviceWorker" in navigator)) return;
+  if (!("serviceWorker" in navigator)) return;
   const go = () => VOX.ahead(SOS_SAY.map(s => [s.split("|")[0]]));
   if (navigator.serviceWorker.controller) go(); else navigator.serviceWorker.addEventListener("controllerchange", go, { once: true });
 }
@@ -962,9 +954,8 @@ function meView() {
     <label>${T("Напоминание о занятии")}<select id="sRem"><option value="">${T("Выберите время")}</option>${["07:00", "08:00", "09:00", "12:00", "15:00", "18:00", "19:00", "20:00", "21:00", "22:00"].map(v => `<option ${S.rem === v ? "selected" : ""}>${v}</option>`).join("")}</select></label>
     <button class="btn" id="bRem" ${S.rem ? "" : "disabled"}>${T("Добавить в календарь")}</button>
     <label>${T("Скорость речи")} <span id="rateV">${S.rate.toFixed(2)}</span><input type="range" id="sRate" min="0.5" max="1.2" step="0.05" value="${S.rate}"></label>
-    <label>${T("Голос")}<select id="sVoice"><option value="">${T("Живой")}</option>${VOICES.map(v => `<option value="${esc(v.name)}" ${S.vox === 0 && S.voice === v.name ? "selected" : ""}>${T("Телефон: {0}", esc(v.name))}</option>`).join("")}</select></label>
     <button class="btn" id="sTest">${ICON("sound")} ${T("Проверить голос")}</button>
-    ${toggle("auto", T("Автоозвучка слов"))}${toggle("sound", T("Звуки ответов"))}${SR ? toggle("speakEx", T("Задания на произношение (микрофон)")) : ""}${toggle("unlockAll", T("Открыть все уроки"))}
+    ${toggle("auto", T("Автоозвучка слов"))}${toggle("sound", T("Звуки кнопок и ответов"))}${SR ? toggle("speakEx", T("Задания на произношение (микрофон)")) : ""}${toggle("unlockAll", T("Открыть все уроки"))}
     </div></details>
     <details class="fold"><summary class="sec">${T("Прогресс")}</summary><div class="card set">
     <p class="muted">${T("Чтобы не потерять прогресс или перейти на другой телефон, сохраните копию, а там загрузите её.")}</p>
@@ -973,7 +964,6 @@ function meView() {
     <button class="btn danger" id="bReset">${T("Сбросить весь прогресс")}</button>
     <button class="btn danger" id="bDel">${T("Удалить профиль")}</button></div></details>
     <button class="btn" id="bOut">${T("Сменить профиль")}</button>
-    ${!TTS ? `<div class="card warn">${T("Этот браузер не умеет озвучивать текст. Откройте сайт в Chrome или Safari.")}</div>` : ""}
     <p class="muted center small">${T("Тем: {0} · слов: {1} · фраз: {2}", UNITS.length, ALL_WORDS.length, ALL_PHRASES.length)}</p>`;
   const hello = () => say(UNITS[0].phrases[0].ru);
   ACC.bindMe();
@@ -985,7 +975,6 @@ function meView() {
   $("#bRem").onclick = remind;
   $("#sNpd").oninput = e => { S.newPerDay = +e.target.value; $("#npdV").textContent = S.newPerDay; save(); };
   $("#sRate").oninput = e => { S.rate = +e.target.value; $("#rateV").textContent = S.rate.toFixed(2); save(); };
-  $("#sVoice").onchange = e => { S.voice = e.target.value; S.vox = S.voice ? 0 : 1; save(); hello(); };
   $("#sTest").onclick = hello;
   $$(".tg input").forEach(i => i.onchange = () => { S[i.dataset.k] = i.checked; save(); });
   $("#bExp").onclick = () => {
