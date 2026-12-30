@@ -429,6 +429,7 @@ function closePlayer() {
   P = null; render(); ACC.sync();
 }
 function setGo(text, enabled) { const g = $("#go"); g.textContent = text; g.disabled = !enabled; }
+const listen = (text, who) => `<div class="listen">${hero("listening")}${audioBtns(text, who)}</div>`;
 function audioBtns(text, who) {
   const w = who ? ` data-who="${esc(who.join("|"))}"` : "";
   return `<div class="aud"><button class="round" data-say="${esc(text)}"${w} aria-label="${T("Слушать")}">${ICON("sound")}</button><button class="round sm" data-slow="${esc(text)}"${w} aria-label="${T("Медленно")}">${ICON("slow")}</button></div>`;
@@ -473,7 +474,7 @@ function renderStep() {
         <p class="hint">${T("Нажимайте на карточки по очереди, пока не услышите разницу")}</p>`;
       setGo(T("Дальше"), true); if (S.auto) say([st.a.ru, st.b.ru], false, i => $$(".pr", body).forEach((x, n) => x.classList.toggle("now", n === i))); break;
     case "num":
-      h = `<div class="kicker">${T("Послушайте и наберите число")}</div><div class="listen">${audioBtns(it.ru, st.who)}</div><div class="num-out" id="numOut" aria-live="polite">&nbsp;</div>
+      h = `<div class="kicker">${T("Послушайте и наберите число")}</div>${listen(it.ru, st.who)}<div class="num-out" id="numOut" aria-live="polite">&nbsp;</div>
         <div class="keys">${["1", "2", "3", "4", "5", "6", "7", "8", "9", +it.n > 999 ? "000" : "", "0", "x"].map(k => k ? `<button class="nk" data-key="${k}"${k === "x" ? ` aria-label="${T("Стереть")}">${ICON("back")}` : ">" + k}</button>` : "<span></span>").join("")}</div>`;
       if (S.auto) say(it.ru, false, null, st.who); break;
     case "reflex":
@@ -493,13 +494,13 @@ function renderStep() {
         : st.mode === "vi2ru" ? `<div class="kicker">${T("Как сказать по-русски?")}</div><div class="q-vi">${esc(it.vi)}</div>`
         : st.mode === "let" ? `<div class="kicker">${T("Как читается эта буква?")}</div><div class="q-ru">${esc(it.ch)}</div>`
         : st.mode === "read" ? `<div class="kicker">${T("Прочитайте слово")}</div><div class="q-ru">${esc(it.ru)}</div>`
-        : st.mode === "hear" ? `<div class="kicker">${T("Найдите слово, которое услышали")}</div><div class="listen">${audioBtns(it.ru)}</div>`
-        : st.mode === "ear" ? `<div class="kicker">${T("Что прозвучало?")}</div><div class="listen">${audioBtns(it.ru, st.who)}</div>`
-        : st.mode === "same" ? `<div class="kicker">${T("Два раза одно и то же или разное?")}</div><div class="listen">${audioBtns(it.ru, st.who)}</div>`
+        : st.mode === "hear" ? `<div class="kicker">${T("Найдите слово, которое услышали")}</div>${listen(it.ru)}`
+        : st.mode === "ear" ? `<div class="kicker">${T("Что прозвучало?")}</div>${listen(it.ru, st.who)}`
+        : st.mode === "same" ? `<div class="kicker">${T("Два раза одно и то же или разное?")}</div>${listen(it.ru, st.who)}`
         : st.mode === "beat" ? `<div class="kicker">${T("Какой слог самый сильный?")}</div><div class="q-ru">${esc(bare(it.ru))}</div>${audioBtns(it.ru)}`
         : st.mode === "tone" ? `<div class="kicker">${LINES.ask}</div><div class="q-ru">${esc(noTone(it.ru))}</div>${audioBtns(it.ru)}<p class="hint">${LINES.hint}</p>`
         : st.mode === "sign" ? `<div class="kicker">${T("Что написано на вывеске?")}</div><div class="sign s${st.look}"><span>${esc(bare(it.ru).toUpperCase())}</span></div>`
-        : `<div class="kicker">${T("Что вы услышали?")}</div><div class="listen">${audioBtns(it.ru)}</div>`;
+        : `<div class="kicker">${T("Что вы услышали?")}</div>${listen(it.ru)}`;
       h = `${top}<div class="opts">${st.options.map((o, i) => `<button class="opt" data-opt="${i}"><span class="num">${i + 1}</span>${st.sub ? `<span>${esc(o)}${VIET && st.mode !== "ask" ? `<span class="tl in">${tokens(o).map(x => curve(toneOf(x))).join("")}</span>` : ""}<small>${esc(st.sub[o])}</small></span>` : st.mode === "tone" ? `<span class="tl">${o.split(" ").map(curve).join("")}</span>` : esc(o)}</button>`).join("")}</div>`;
       if (st.mode === "ask") h += `<button class="link" id="stAgain">${T("Перечитать диалог")}</button>`;
       if (S.auto && !["vi2ru", "ask", "let", "read", "sign"].includes(st.mode)) say(it.ru.split("|"), false, null, st.who);   // в этих заданиях звук подсказал бы ответ
@@ -507,7 +508,7 @@ function renderStep() {
     }
     case "tiles":
       h = `<div class="kicker">${st.mode === "vi" ? T("Соберите фразу по-русски") : T("Соберите то, что услышали")}</div>
-        ${st.mode === "vi" ? `<div class="q-vi">${esc(it.vi)}</div>` : `<div class="listen">${audioBtns(it.ru)}</div>`}
+        ${st.mode === "vi" ? `<div class="q-vi">${esc(it.vi)}</div>` : listen(it.ru)}
         <div class="tiles-ans" id="tAns"></div><div class="tiles-bank" id="tBank"></div>`;
       if (st.mode === "audio") say(it.ru);
       break;
@@ -698,10 +699,10 @@ function check() {
   record(st, ok); beep(ok);
   const sh = $("#sheet");
   sh.className = "sheet show " + (ok ? "ok" : "bad");
-  sh.innerHTML = `<div class="sh-t">${ok ? "✓ " + PRAISE[Math.random() * PRAISE.length | 0] : "✗ " + T("Правильный ответ:")}</div>
+  sh.innerHTML = `${hero(ok ? "success" : "error")}<div class="sh-b"><div class="sh-t">${ok ? "✓ " + PRAISE[Math.random() * PRAISE.length | 0] : "✗ " + T("Правильный ответ:")}</div>
     ${ok && st.type === "choice" && st.mode !== "vi2ru" ? "" : sayText ? `<button class="sh-a" data-say="${esc(sayText)}"${st.who ? ` data-who="${esc(st.who.join("|"))}"` : ""}>${ICON("sound")} ${esc(right)}</button>` : `<div class="sh-a">${esc(right)}</div>`}
     ${note ? `<div class="sh-n">${esc(note)}</div>` : ""}
-    ${!ok ? `<div class="sh-n dim">${T("Это задание вернётся в конце урока")}</div>` : ""}`;
+    ${!ok ? `<div class="sh-n dim">${T("Это задание вернётся в конце урока")}</div>` : ""}</div>`;
   if (S.auto && sayText) say(sayText.split("|"), false, null, st.who);
   setGo(T("Дальше"), true);
 }
@@ -746,7 +747,7 @@ function finish() {
   $("#pFill").style.transform = "scaleX(1)";
   $("#sheet").className = "sheet";
   $("#pBody").innerHTML = `<div class="result">
-    <div class="res-ring" style="--p:${pct}"><span>${pct}%</span></div>
+    ${AppCharacter.pair("success", "reward")}
     <h2>${title}</h2><p>${sub}</p>
     <div class="res-stats"><div><b>+${xp}</b>${T("очков")}</div><div><b>${P.correct}/${P.total}</b>${T("с первого раза")}</div><div><b>${streakNow()}</b>${T("дней подряд")}</div></div>
     ${l && l === l.u.lessons[l.u.lessons.length - 1] ? missionHtml(l.u) : ""}
@@ -773,31 +774,13 @@ function setRegion(r) { const other = r !== REGION; lsSet("r1_region", r); if (o
 /* ========== screens ========== */
 function render() {
   if (S.tab !== "talk") TALK.leave();
-  $("meta[name=theme-color]").content = S.tab === "home" || S.tab === "me" ? "#FFF4E3" : "#FFFCF6";
   $$("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === (INNER[S.tab] || S.tab)));
   ({ review: reviewView, dict: dictView, me: meView, photo: PHOTO.view, talk: TALK.view }[S.tab] || homeView)();
 }
-/* Живой экран: небо по времени суток, глубина при наклоне телефона, мягкий переход между разделами. */
 const CALM = matchMedia("(prefers-reduced-motion: reduce)");
-function sky() { const h = new Date().getHours(); document.documentElement.dataset.sky = h >= 5 && h < 10 ? "dawn" : h >= 10 && h < 17 ? "day" : h >= 17 && h < 21 ? "dusk" : "night"; }
-sky(); setInterval(sky, 60000);
-(() => {
-  // датчик наклона дрожит, поэтому картинка плавно догоняет его, а мелочь не замечает
-  let base = null, want = 0, now = 0, run = false;
-  const step = () => {
-    const p = $(".poster"); now += (want - now) * .07;
-    if (!p || Math.abs(want - now) < .004) { run = false; return; }
-    const b = $(".l-hill", p); if (b) b.style.transform = `translate3d(${(now * 7).toFixed(2)}px,0,0) scale(1.05)`;
-    requestAnimationFrame(step);
-  };
-  addEventListener("deviceorientation", e => {
-    if (e.gamma === null || CALM.matches || S.tab !== "home" || document.hidden) return;
-    base = base === null ? e.gamma : base + (e.gamma - base) * .01;
-    const t = Math.max(-1, Math.min(1, (e.gamma - base) / 20)); if (Math.abs(t - want) < .03) return;
-    want = t; if (!run) { run = true; requestAnimationFrame(step); }
-  });
-})();
-// Пока человек смотрит на первый экран, в паузах готовим остальные: размеры букв и пейзаж профиля.
+// в уроке персонаж один: дракон там, где учат вьетнамский, медведь там, где учат русский
+const HERO = VIET ? "dragon" : "bear", hero = (state, size) => AppCharacter({ type: HERO, state, size });
+// Пока человек смотрит на первый экран, в паузах готовим остальные: размеры букв и позы персонажей.
 // Иначе первое открытие каждой вкладки подвисает.
 let warmed = false;
 function warm() {
@@ -807,7 +790,7 @@ function warm() {
   const abc = "АБВГДЕабвгдежзийклмнопрстуфхцчшщыьэюя 0123456789 aăâbcdđeêghiklmnoôơpqrstuưvxy áàảãạếềểễệ";
   const jobs = "46/600/-.05 42/600/-.045 40/750/-.025 38/600/-.04 36/600/-.045 34/600/-.045 31/600/-.045 27/600/-.045 27/700/-.03 21/650/0 18/600/0 18/700/0 17/600/0 17/500/0 17/650/0 17/700/0 16/600/0 16/500/0 15/600/0 15/500/0 14/650/0 14/600/0 13/700/0 12/600/0 12/500/0 12/400/0"
     .split(" ").map(k => () => { const [z, w, l] = k.split("/"); box.innerHTML = `<p style="font-size:${z}px;font-weight:${w};letter-spacing:${l}em">${abc}</p>`; });
-  jobs.push(() => { ART.warm(["land-h"]); });
+  jobs.push(() => { AppCharacter.warm(HERO); }, () => { AppCharacter.warm(VIET ? "bear" : "dragon"); });
   // записи голоса для следующего урока: он откроется сразу со звуком, даже без интернета
   jobs.push(() => { const l = nextLesson(); if (l && S.vox !== 0) VOX.ahead(buildLesson(l).flatMap(voiced)); });
   jobs.push(sosAhead);
@@ -831,7 +814,7 @@ function go(tab) { S.tab = tab; save(); render(); window.scrollTo(0, 0); }
 
 function topBar() {
   const dx = dayXp(), pct = Math.min(100, Math.round(dx / S.goal * 100));
-  return `<div class="topbar"><button class="tb-me" id="tbMe" title="${T("Профиль")}">${ART.face(ME)}</button><div class="tb-hi">${PEOPLE[ME].name}<small>${streakNow() ? T("Дней подряд: {0}", streakNow()) : T("Начнём сегодня")}</small></div>
+  return `<div class="topbar"><button class="tb-me" id="tbMe" title="${T("Профиль")}">${ART.badge(PEOPLE[ME].name)}</button><div class="tb-hi">${PEOPLE[ME].name}<small>${streakNow() ? T("Дней подряд: {0}", streakNow()) : T("Начнём сегодня")}</small></div>
     <div class="tb-goal" title="${T("Цель дня")}"><div class="goal-ring" style="--p:${pct}"></div><span>${T("{0} из {1}", dx, S.goal)}</span></div></div>`;
 }
 
@@ -841,15 +824,16 @@ function homeView() {
   const nl = nextLesson(), due = dueItems().length, rest = limitHit(), revFirst = due >= REVIEW_FIRST, list = TRACKS[S.track];
   const doneAll = LESSONS.filter(l => isDone(l.id)).length, full = u => unitDone(u) === u.lessons.length, doneU = list.filter(full).length;
   const left = newLimit() - newToday(), act = ACT.pick(list), part = !!partOf(nl), at = nl ? nl.u.n : 0;
-  $("#app").innerHTML = `<section class="poster${nl && nl.u.title.length > 22 ? " long" : ""}${nl && nl.u.title.length > 36 ? " xl" : ""}">
-      ${ART.trail(list.map(u => full(u) ? 2 : nl && nl.u === u ? 1 : 0), ME, nl ? unitDone(nl.u) / nl.u.lessons.length : 0)}
+  $("#app").innerHTML = `<section class="home">
       ${topBar()}
       <div class="trk-row"><div class="trk">${[T("Разговор"), T("Счёт")].map((t, i) => `<button data-track="${i}" class="${S.track === i ? "on" : ""}" aria-pressed="${S.track === i}">${t}</button>`).join("")}</div><button class="sos-home" id="sosOpen" aria-label="${T("Нужна помощь")}">SOS</button></div>
-      <div class="po-t">${nl ? `<div class="kicker">${esc(nl.title)}</div><h1>${esc(nl.u.title)}</h1>` : `<h1>${T("Вершина ваша: курс пройден")}</h1>`}</div>
-      <div class="po-b"><p>${doneU ? T("Пройдено тем: {0} из {1}", doneU, list.length) : left > 0 && !rest ? newToday() ? T("Сегодня ещё уроков: {0}, около {1} минут", left, left * 5) : T("Сегодня уроков: {0}, около {1} минут", left, left * 5) : T("Каждая тема приближает к вершине")}</p>
+      ${hero(nl ? "idle" : "reward")}
+      ${nl ? `<div class="kicker">${esc(nl.title)}</div><h1${nl.u.title.length > 22 ? ' class="long"' : ""}>${esc(nl.u.title)}</h1>` : `<h1>${T("Курс пройден!")}</h1>`}
+      <div class="way"><i style="width:${Math.round(list.reduce((n, u) => n + unitDone(u) / u.lessons.length, 0) / list.length * 100)}%"></i></div>
+      <p>${doneU ? T("Пройдено тем: {0} из {1}", doneU, list.length) : left > 0 && !rest ? newToday() ? T("Сегодня ещё уроков: {0}, около {1} минут", left, left * 5) : T("Сегодня уроков: {0}, около {1} минут", left, left * 5) : T("Каждая тема приближает к живому разговору")}</p>
       ${revFirst ? `<button class="btn sun big" id="revFirst">${T("Сначала повторить · {0}", batchOf(due))}</button>` : ""}
       ${nl && rest ? `<p><b>${T("На сегодня нового хватит.")}</b> ${T("Завтра продолжим.")}</p><button class="link" id="cont">${T("Всё равно продолжить")}</button>`
-        : nl ? `<button class="btn ${revFirst ? "ghost" : "sun"} big" id="cont">${part ? T("Закончить урок") : doneAll ? T("Продолжить") : T("Начать")}</button>` : ""}</div></section>
+        : nl ? `<button class="btn ${revFirst ? "ghost" : "sun"} big" id="cont">${part ? T("Закончить урок") : doneAll ? T("Продолжить") : T("Начать")}</button>` : ""}</section>
     ${!S.seenIntro ? `<div class="card tutor"><div class="tutor-h">${T("Как всё устроено")}</div>
       <ul><li>${T("Каждый день короткое повторение и новые уроки: {0}.", S.newPerDay)}</li>
       <li>${T("Слушайте и повторяйте вслух, можно шёпотом.")}</li>
@@ -963,7 +947,7 @@ function dictView() {
 
 function meView() {
   const name = PEOPLE[ME].name;
-  $("#app").innerHTML = `<div class="me-top">${ART.wide()}${ART.hiker(ME)}</div><div class="me-n"><h1>${name}</h1><p>${ACC.place()}</p></div>
+  $("#app").innerHTML = `<div class="me-n"><h1>${name}</h1><p>${ACC.place()}</p></div>
     <div class="nums">
     <div class="stats3"><div><b>${S.xp}</b>${T("очков")}</div><div><b>${streakNow()}</b>${T("дней подряд")}</div><div><b>${UNITS.filter(u => unitDone(u) === u.lessons.length).length}</b>${T("тем пройдено")}</div></div>
     <div class="stats3"><div><b>${learnedCount("w")}</b>${T("слов выучено")}</div><div><b>${learnedCount("p")}</b>${T("фраз")}</div><div><b>${LESSONS.filter(l => isDone(l.id)).length}</b>${T("уроков")}</div></div></div>
@@ -1045,24 +1029,24 @@ function showLogin(first) {
   toStep(first || "who");
 }
 function drawLogin() {
-  const box = $("#login"), list = Object.keys(PEOPLE), LOGO = `<img class="lg-mark" src="${VIET ? "icon-vi" : "icon"}.svg" width="76" height="76" alt="">`;
+  const box = $("#login"), list = Object.keys(PEOPLE);
   if (LG.step === "lang" || (LG.step === "who" && !list.length)) {
     // сначала язык: от него зависит и курс, и все надписи. Другой язык — страница открывается заново и сразу продолжает
-    box.innerHTML = `<div class="lg-land">${ART.tall()}</div><div class="lg-wrap hi">${list.length ? `<button class="p-x lg-back" id="lgBack" aria-label="${T("Назад")}">‹</button>` : ""}<h1>${HELLO.h}</h1><p class="muted">${HELLO.p}</p>
+    box.innerHTML = `<div class="lg-wrap hi">${list.length ? `<button class="p-x lg-back" id="lgBack" aria-label="${T("Назад")}">‹</button>` : ""}${AppCharacter.pair()}<h1>${HELLO.h}</h1><p class="muted">${HELLO.p}</p>
       <div class="hi-go">${["ru", "vi"].map(k => `<button class="lg-my" data-my="${k}" lang="${k}"><i>${HELLO[k][0]}</i><span><b>${HELLO[k][1]}</b><small>${HELLO[k][2]}</small></span>${ICON("next")}</button>`).join("")}</div></div>`;
     if (list.length) $("#lgBack").onclick = () => toStep("who");
     // дальше установка: на iPhone и в окне Telegram начатое здесь в приложение не перейдёт
     $$("[data-my]", box).forEach(b => b.onclick = () => { lsSet("r1_my", b.dataset.my); if (b.dataset.my !== MY) { try { sessionStorage.setItem("r1_new", "1"); } catch (e) {} location.reload(); } else toNew(); });
   } else if (LG.step === "who") {
     const two = new Set(list.map(k => PEOPLE[k].l)).size > 1;   // на телефоне занимаются оба: подписываем, кто что учит
-    box.innerHTML = `<div class="lg-land">${ART.tall()}</div><div class="lg-wrap">${LOGO}<h1>${APP}</h1><p class="muted">${T("Кто сейчас занимается?")}</p>
-      <div class="who">${list.map(k => `<button class="who-b" data-who="${k}"><span>${ART.face(k)}</span>${PEOPLE[k].name}${two ? `<small>${HELLO[PEOPLE[k].l][2]}</small>` : ""}</button>`).join("")}
+    box.innerHTML = `<div class="lg-wrap">${AppCharacter.pair()}<h1>${APP}</h1><p class="muted">${T("Кто сейчас занимается?")}</p>
+      <div class="who">${list.map(k => `<button class="who-b" data-who="${k}"><span>${ART.badge(PEOPLE[k].name)}</span>${PEOPLE[k].name}${two ? `<small>${HELLO[PEOPLE[k].l][2]}</small>` : ""}</button>`).join("")}
         <button class="who-b new" id="whoNew">${ICON("user")}<b>${T("Новый профиль")}<small>${T("Напишите имя и начинайте")}</small></b></button></div></div>`;
     $$("[data-who]", box).forEach(b => b.onclick = () => enter(b.dataset.who));
     $("#whoNew").onclick = () => toStep("lang");
   } else if (LG.step === "get") {
     const g = PWA.page();
-    box.innerHTML = `<div class="lg-land">${ART.tall()}</div><div class="lg-wrap gt"><div class="gt-h">${LOGO}<h1>${APP}</h1><p>${TAG}. ${T("Два коротких урока в день. Бесплатно и без регистрации.")}</p></div>
+    box.innerHTML = `<div class="lg-wrap gt">${AppCharacter.pair()}<div class="gt-h"><h1>${APP}</h1><p>${TAG}. ${T("Два коротких урока в день. Бесплатно и без регистрации.")}</p></div>
       <div class="gt-card"><h2>${g.title}</h2>${g.html}</div>
       <button class="link gt-skip" id="getSkip">${g.skip}</button></div>`;
     g.bind($(".gt-card", box));
@@ -1078,8 +1062,8 @@ function drawLogin() {
     box.innerHTML = `<div class="lg-wrap nw"><button class="p-x lg-back" id="lgBack" aria-label="${T("Назад")}">‹</button>
       <h1>${T("Новый профиль")}</h1>
       <label for="nwName">${T("Как вас зовут?")}</label><input id="nwName" class="type-in" maxlength="20" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="${T("Имя")}">
-      <p class="nw-q">${T("Кто пойдёт к вершине?")}</p>
-      <div class="nw-who">${[1, 0].map(f => `<button data-f="${f}" aria-pressed="false">${ART.walker(f)}<b>${f ? T("Путница") : T("Путник")}</b></button>`).join("")}</div>
+      <p class="nw-q">${T("Вы женщина или мужчина?")}</p>
+      <div class="nw-who">${[1, 0].map(f => `<button data-f="${f}" aria-pressed="false"><b>${f ? T("Женщина") : T("Мужчина")}</b></button>`).join("")}</div>
       ${VIET ? "" : `<p class="nw-q">${T("На каком говоре вы говорите?")}</p>${regionPick()}`}
       <button class="btn sun big" id="nwGo" disabled>${T("Начать")}</button>
       <p class="muted small">${T("Без регистрации и пароля. Имя и прогресс хранятся только на этом телефоне.")}</p></div>`;

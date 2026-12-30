@@ -1,58 +1,9 @@
-/* Картинки приложения: люди и пейзаж лежат в папке img, значки тем нарисованы здесь.
-   ART.face("vi-f") — портрет героя диалога в круге; у профиля вместо портрета первая буква имени.
-   ART.hiker(профиль) — путник со спины, рюкзак и палка: идёт от нас к вершине (img/hk-m.webp, img/hk-f.webp).
-   ART.trail(states, who, part) — пейзаж главного экрана с тропой к вершине; part — доля пройденного в текущей теме. ART.wide() — широкий пейзаж без тропы. */
+/* Рисованные мелочи: ART.badge(имя) — кружок с первой буквой (профиль, герой диалога), ART.topic(эмодзи) — значок темы.
+   Медведь и дракон живут отдельно, в character.js. */
 const ART = (() => {
-  // sync: картинка появляется вместе с экраном, а не кадром позже
-  const pic = (f, cls) => `<img class="${cls}" src="img/${f}.webp" alt="" draggable="false" decoding="sync">`;
-  const face = k => PEOPLE[k] ? `<svg class="face f-own" viewBox="0 0 40 40" aria-hidden="true"><text x="20" y="27.500" text-anchor="middle">${[...PEOPLE[k].name][0].toUpperCase()}</text></svg>` : pic(k + "-f", "face f-" + k);
-  // пейзаж есть в трёх вариантах: день, вечер, ночь; верх неба прозрачный, под ним цвет времени суток из style.css
-  const hour = f => f + ({ dusk: "-dusk", night: "-night" }[document.documentElement.dataset.sky] || "");
-  const wide = () => pic(hour("land-h"), "land pnt"), tall = () => pic(hour("land-v"), "pnt");
-  // заранее раскодировать, чтобы первое открытие экрана не подвисало
-  const warm = list => Promise.all(list.map(hour).map(f => { const i = new Image(); i.src = `img/${f}.webp`; return i.decode().catch(() => {}); }));
+  const badge = name => `<svg class="badge" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20"/><text x="20" y="26.800" text-anchor="middle">${[...name][0].toUpperCase()}</text></svg>`;
 
-  const walker = f => pic(f ? "hk-f" : "hk-m", "hk"), hiker = who => walker((PEOPLE[who] || {}).f);
-
-  /* Тропа идёт по нарисованной дороге, а за лесом поднимается на гору. Точки сняты с картинки (756×1344).
-     Весь курс — одна тропа: каждая тема — камень на дороге, пройденное светится. Путник подвигается с каждым уроком, наверху флаг. */
-  const W = 756, H = 1344, ROAD = [[276, 1042], [318, 1031], [360, 1019], [412, 1005], [452, 989], [454, 974], [419, 960], [370, 948], [320, 941], [285, 932], [273, 923], [285, 913], [320, 905], [355, 899], [388, 890], [412, 882], [422, 872], [412, 864], [385, 858], [355, 852], [344, 845], [355, 838], [380, 833], [404, 828], [408, 824], [398, 820], [390, 792], [410, 780], [434, 770], [430, 740], [410, 712], [400, 690], [422, 668], [410, 650], [412, 630], [424, 605], [411, 582], [403, 559], [406, 538], [391, 521], [379, 509], [384, 491], [392, 474], [390, 458], [390, 446]];
-  const line = (() => { // плавная кривая через точки
-    const out = [], n = ROAD.length, at = k => ROAD[Math.max(0, Math.min(n - 1, k))];
-    for (let k = 0; k < n - 1; k++) for (let s = 0; s < 8; s++) {
-      const t = s / 8, [a, b, c, d] = [at(k - 1), at(k), at(k + 1), at(k + 2)], f = j => .5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t);
-      out.push([f(0), f(1)]);
-    }
-    out.push(ROAD[n - 1]);
-    // вблизи шаг длиннее, вдали короче: так тропа уходит вглубь
-    let sum = 0; const len = out.map((p, k) => k ? sum += Math.hypot(p[0] - out[k - 1][0], p[1] - out[k - 1][1]) / near(p[1]) : 0);
-    return out.map((p, k) => [...p, len[k] / sum]);
-  })();
-  function near(y) { return .2 + .8 * Math.max(0, Math.min(1, (y - 800) / 230)); }
-  const spot = t => { let k = 1; while (k < line.length - 1 && line[k][2] < t) k++; const a = line[k - 1], b = line[k], q = Math.max(0, Math.min(1, (t - a[2]) / (b[2] - a[2] || 1))); return [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q]; };
-  const f1 = v => +v.toFixed(1);
-  // свет на пройденной части: лента лежит на земле, вблизи широкая, вдали узкая
-  function ribbon(t, w) {
-    const p = line.filter(q => q[2] < t).map(q => [q[0], q[1]]).concat([spot(t)]), a = [], b = [];
-    p.forEach((q, k) => { const u = p[Math.max(0, k - 1)], v = p[Math.min(p.length - 1, k + 1)], dx = v[0] - u[0], dy = v[1] - u[1], l = Math.hypot(dx, dy) || 1, h = w * near(q[1]) * Math.min(1, (k + 1) / 7);
-      a.push(f1(q[0] - dy / l * h) + " " + f1(q[1] + dx / l * h * .55)); b.unshift(f1(q[0] + dy / l * h) + " " + f1(q[1] - dx / l * h * .55)); });
-    return "M" + a.concat(b).join("L") + "Z";
-  }
-  function trail(states, who, part = 0) {
-    const n = states.length, cur = states.indexOf(1), all = cur < 0 && states.every(x => x === 2), done = cur < 0 ? (all ? n : 0) : cur, now = Math.min(1, (done + (cur < 0 ? 0 : part)) / n);
-    // по дороге путь виден и так, пунктир нужен только на горе
-    let s = `<path d="M${line.filter(p => p[1] < 822).map(p => f1(p[0]) + " " + f1(p[1])).join("L")}" fill="none" stroke="#FFF6E4" stroke-opacity=".75" stroke-width="2.6" stroke-linecap="round" stroke-dasharray=".1 7"/>`;
-    if (now > 0) s += [[32, .12], [26, .15], [20, .2], [13, .26], [7, .3]].map(([w, o]) => `<path d="${ribbon(now, w)}" fill="${w > 7 ? "#FFA24F" : "#FFE3B4"}" opacity="${o}"/>`).join("");
-    for (let k = n - 1; k >= 0; k--) if (k !== cur) { const [x, y] = spot(k / n), r = 3.6 + 7.4 * near(y), ok = k < done, e = (dy, m, c, o) => `<ellipse cx="${f1(x)}" cy="${f1(y + dy)}" rx="${f1(r * m)}" ry="${f1(r * m * .66)}" fill="${c}"${o ? ` opacity="${o}"` : ""}/>`;
-      s += e(r * .3, 1.12, "#3A2C18", .4) + e(0, 1, ok ? "#EE7A3A" : "#CDBB98") + e(-r * .12, .74, ok ? "#FFF3DC" : "#FFFBF2"); }
-    const [tx, ty] = ROAD[ROAD.length - 1];
-    s += `<path d="M${tx} ${ty}v-46" stroke="#5B4030" stroke-width="4" stroke-linecap="round"/><path d="M${tx + 2} ${ty - 45}c11-5 19 6 33 0l-6 12 6 12c-14 6-22-5-33 0z" fill="#E4513F"/>`;
-    // у самой вершины путник стоит чуть левее, чтобы не закрывать флаг
-    const at = cur >= 0 || all ? spot(now) : null, p = at && at[1] < 500 ? [at[0] - 26, Math.max(at[1], 462)] : at;
-    return `<div class="vista"><div class="l-hill">${tall()}<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${s}</svg>${p ? `<span class="go" style="left:${f1(p[0] / W * 100)}%;top:${f1(p[1] / H * 100)}%;width:${f1(3.4 + 9 * near(p[1]))}%">${hiker(who)}</span>` : ""}</div></div>`;
-  }
-
-  // значки тем: линия + мятная заливка (класс m)
+  // значки тем: линия + заливка главным цветом (класс m)
   const T = {
     "👋": '<path class="m" d="M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M9 8.500h.01M15 8.500h.01M8.500 11.500q3.500 2.500 7 0"/>',
     "🔤": '<rect class="m" x="3" y="4" width="18" height="16" rx="3"/><path d="M6.500 16l2.500-8 2.500 8M7.500 13.500h3M14.500 8v8M14.500 8h1.500a2 2 0 0 1 0 4h-1.500M16 12a2 2 0 0 1 0 4h-1.500"/>',
@@ -92,5 +43,5 @@ const ART = (() => {
     "🏆": '<path class="m" d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8.500 20.500h7"/>'
   };
   const topic = e => T[e] ? `<svg class="tp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[e]}</svg>` : e;
-  return { face, hiker, walker, wide, tall, trail, warm, topic };
+  return { badge, topic };
 })();

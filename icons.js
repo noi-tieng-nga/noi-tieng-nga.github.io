@@ -35,16 +35,3 @@ const ICON = (() => {
   document.querySelectorAll("[data-icon]").forEach(e => { e.innerHTML = icon(e.dataset.icon); });
   return icon;
 })();
-
-/* Голос — образ приложения: волна на стыке двух цветов (два собеседника) и дорожка прогресса.
-   VOICE.bars([2, 1, 0]) — темы курса как запись голоса: 2 пройдена, 1 текущая, 0 впереди. */
-const VOICE = (() => {
-  const h = i => 26 + 70 * Math.abs(Math.sin(i * 1.7 + 1) * .65 + Math.sin(i * .6) * .35);
-  const bars = states => `<svg class="bars" viewBox="0 0 ${states.length * 10 - 4} 100" preserveAspectRatio="none" aria-hidden="true">${states.map((st, i) => {
-    const v = st === 1 ? 100 : h(i);
-    return `<rect class="b${st}" x="${i * 10}" y="${((100 - v) / 2).toFixed(1)}" width="6" height="${v.toFixed(1)}" rx="3" ry="4"/>`;
-  }).join("")}</svg>`;
-  // ширина 200 %, 8 одинаковых волн: сдвиг на половину незаметно замыкается
-  const wave = `<svg class="wave" viewBox="0 0 800 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20${"q25-20 50 0t50 0".repeat(8)}V41H0z"/></svg>`;
-  return { bars, wave };
-})();

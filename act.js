@@ -4,10 +4,10 @@
    Запись остаётся в памяти страницы и пропадает со следующей репликой. */
 const ACT = (() => {
   // герои диалогов: CAST в stories.js — портрет, голос и имя по-вьетнамски
-  const face = w => ART.face(CAST[w].face), name = w => RU_VIEW && !VIET ? w : CAST[w].vi;
+  const name = w => RU_VIEW && !VIET ? w : CAST[w].vi, face = w => ART.badge(name(w));
   function roles(s) {
     const n = {}; if (s) s.lines.forEach(l => { if (l.who) n[l.who] = (n[l.who] || 0) + 1; });
-    const k = Object.keys(n), he = w => /-m$/.test(CAST[w].face), man = ME && PEOPLE[ME] && !PEOPLE[ME].f;
+    const k = Object.keys(n), he = w => !!CAST[w].man, man = ME && PEOPLE[ME] && !PEOPLE[ME].f;
     // мужчине первой предлагаем мужскую роль
     return k.length > 1 ? k.filter(x => n[x] > 1).sort((a, b) => man ? he(b) - he(a) : 0) : [];
   }
@@ -154,7 +154,7 @@ const ACT = (() => {
     R.phase = "end"; R.skip = null;
     const all = S.role || (S.role = {}), prev = all[R.u.id] || {}; all[R.u.id] = { day: today(), at: Date.now(), n: (prev.n || 0) + 1 }; save();
     const heard = R.how !== "none", rs = roles(R.s), other = rs.find(r => r !== R.me);
-    R.body.innerHTML = `<div class="result act-end">${face(R.me)}<h2>${R.mem ? T("Сыграно по памяти") : T("Роль сыграна")}</h2>
+    R.body.innerHTML = `<div class="result act-end">${AppCharacter.pair("success", "reward")}<h2>${R.mem ? T("Сыграно по памяти") : T("Роль сыграна")}</h2>
       <p>${!heard ? T("Весь диалог пройден.") : R.said ? T("Вслух сказано реплик: {0} из {1}.", R.said, R.total) : T("Свои реплики вы пока прочитали.")} ${R.mem ? "" : R.said || !heard ? T("Попробуйте то же самое, не глядя в русский текст.") : T("Теперь скажите их вслух: так запоминается лучше.")}</p>
       ${R.mem ? "" : R.said || !heard ? `<button class="btn primary big" id="aMem">${T("Теперь по памяти")}</button>` : `<button class="btn primary big" id="aRe">${T("Сыграть вслух")}</button>`}
       ${other ? `<button class="btn" id="aSwap">${T("Сыграть за героя «{0}»", esc(name(other)))}</button>` : ""}</div>`;
