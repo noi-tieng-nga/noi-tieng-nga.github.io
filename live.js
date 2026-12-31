@@ -90,6 +90,9 @@ const LIVE = (() => {
       if (!stopping && !o.sound && (o.feed ? ready : m) && Date.now() - heard > (o.feed ? 3500 : QUIET)) stop();
       if (ready && !stopping) on("sec", Math.max(0, Math.round(pass.sec - 2 - (Date.now() - pass.at) / 1000)));
     }, 500);
+    // Soniox отметил конец фразы. Но бывает пауза внутри неё («Дорого! А за сто?»): ждём, пока и микрофон стихнет. В шуме он не стихает: тогда хватит полутора секунд без новых слов
+    let paused = 0, voice = 0;
+    const calm = () => { if (paused && (Date.now() - voice > 700 || Date.now() - paused > 1500)) stop(); };
     const connect = () => {
       ws = new WebSocket(pass.url, ["soniox-api-key", pass.key]); ws.binaryType = "arraybuffer";
       later(() => { if (!ready) end("net"); }, 10000);
@@ -107,7 +110,7 @@ const LIVE = (() => {
       ws.onmessage = e => {
         let j; try { j = JSON.parse(e.data); } catch (x) { return; }
         if (j.error_code || j.error_type) return end("busy");
-        if (j.tokens) { R.add(j.tokens); const r = R.get(); if (r.text !== last) { last = r.text; heard = Date.now(); } on("text", r); if (o.feed && r.text && j.tokens.some(t => t.text === "<end>")) stop(); }
+        if (j.tokens) { R.add(j.tokens); const r = R.get(); if (r.text !== last) { last = r.text; heard = Date.now(); } on("text", r); if (o.feed && r.text && j.tokens.length) { paused = j.tokens.at(-1).text === "<end>" ? Date.now() : 0; calm(); } }
         if (j.finished) end();
       };
       ws.onerror = ws.onclose = () => end("net");
@@ -126,7 +129,7 @@ const LIVE = (() => {
       if (over) return give.done(p.id).catch(() => {});
       pass = p; connect();
     })().catch(e => end(e.kind || "busy"));
-    return { stop, cancel: () => end("off"), done: result, get open() { return !stopping && !over; }, get words() { return !!last; }, push(pcm) { if (!stopping && !over) { frames.push(pcm); pump(); } } };
+    return { stop, cancel: () => end("off"), done: result, get open() { return !stopping && !over; }, get words() { return !!last; }, push(pcm, hot) { if (!stopping && !over) { frames.push(pcm); if (hot) voice = Date.now(); pump(); calm(); } } };
   }
 
   /* Разговор: одно нажатие, дальше говорят оба. Микрофон открыт всё время, но пропуск и минуты берутся, только когда слышен голос:
@@ -149,14 +152,15 @@ const LIVE = (() => {
     const talking = n => hits.filter(Boolean).length > n;
     const frame = (pcm, loud) => {
       came = Date.now(); if (over) return; on("loud", tts ? 0 : loud);
-      if (cur && cur.open) { if (!cur.words) learn(loud); return cur.push(pcm); }
+      if (cur && cur.open) { if (!cur.words) learn(loud); const hot = loud > level(); hits.push(hot); if (hits.length > 5) hits.shift(); return cur.push(pcm, hot); }
       if (tts) peak = Math.max(peak, loud); else learn(loud);
-      const base = Math.max(.008, Math.min(floor * 2.5, floor + .03)) * (Date.now() - boostAt < 20000 ? boost : 1);
+      const base = level();
       ring.push(pcm); hits.push(loud > (tts ? Math.max(base, echo ? echo * 1.6 : 9) : base)); if (hits.length > 5) hits.shift();
       if (cur) { if (ring.length > 40) ring.shift(); return; }   // прошлая фраза ещё переводится, а говорят уже следующую: не теряем
       if (tts ? talking(3) : !leaving && talking(2)) { if (tts) { if (cut && !leaving) cut(false); } else if (idle) phrase(); }
       else while (ring.length > 8) ring.shift();   // 0,8 с до голоса: начало слова не срезано
     };
+    const level = () => Math.max(.008, Math.min(floor * 2.5, floor + .03)) * (Date.now() - boostAt < 20000 ? boost : 1);   // громче этого: голос
     const learn = loud => { floor += (Math.min(loud, .05) - floor) * (loud < floor ? .3 : .04); };   // привыкаем к шуму вокруг, но не к речи
     let idle = true;   // между фразами: ничего не переводим и не читаем
     async function phrase(held = [], broke = false) {   // held: ещё не прочитано вслух; broke: первую из них перебили
@@ -188,7 +192,7 @@ const LIVE = (() => {
         await nap(250); if (over) return; if (echo < 9) echo = Math.max(echo * .8, peak, .004);   // хвост своего голоса в комнате
         tts = false; ring = []; hits = []; lastOk = Date.now();
       }
-      if (leaving) return end(); idle = true; on("state", "hear");
+      if (leaving) return end(); hits = []; idle = true; on("state", "hear");
     }
     const tick = setInterval(() => {
       if (!m) return; m.wake(); if (idle && (Date.now() - lastOk > IDLE || Date.now() - came > 8000)) end("quiet");   // звука нет совсем: микрофон забрал звонок
