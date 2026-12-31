@@ -786,7 +786,7 @@ body:has(.tk-bar) #toast { bottom: calc(232px + env(safe-area-inset-bottom)); } 
 /* рост ограничен и шириной экрана: вдвоём они шире своего роста в 1,6 раза, минус --ov, на сколько заходят друг за друга */
 .ac-pair { --ov: 60px; --high: clamp(170px, 37vh, 280px); --ac: min(var(--high), calc((min(100vw, 400px) - 24px + var(--ov)) / 1.602)); display: flex; justify-content: space-between; align-items: flex-end; height: var(--ac); margin: 0 -12px; }
 .ac-pair .ac { margin-right: calc(var(--ov) / -2); } .ac-pair .ac + .ac { margin: 0 0 0 calc(var(--ov) / -2); }
-@media (prefers-reduced-motion: reduce) { .ac *, .sheet.show, .gift, .way .cur { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .ac *, .sheet.show, .gift, .way .cur, .way .mat { animation: none !important; } }
 
 /* ---------- главный экран ---------- */
 .home { margin-bottom: 28px; }
@@ -891,7 +891,9 @@ body:has(.tk-bar) #toast { bottom: calc(232px + env(safe-area-inset-bottom)); } 
 /* текущая звезда уже начата: вокруг неё незамкнутое кольцо, и его хочется замкнуть */
 .way .cur { width: 40px; height: 40px; border-radius: 50%; color: var(--text); background: radial-gradient(closest-side, var(--bg) 84%, transparent 86%), conic-gradient(var(--gold) calc(var(--p) * 1%), #33415A 0); animation: cur 2.4s ease-in-out infinite; } .way .cur .ic { width: 22px; height: 22px; }
 @keyframes cur { 50% { transform: scale(1.06); } }
-.way .doll { color: var(--accent-2); width: 36px; height: 36px; } .way .doll .ic { width: 32px; height: 32px; } .way .doll.on { color: var(--gold); }
+/* матрёшка выше звёзд, но строку не раздвигает; изредка покачивается, как настоящая */
+.way .doll { width: 40px; height: 40px; } .mat { display: block; width: 39px; height: 52px; transform-origin: 50% 96%; } .way .mat { margin: -8px 0 -4px; filter: drop-shadow(0 3px 5px rgba(2, 8, 20, .5)); animation: mat 6s ease-in-out infinite; } .way .doll.on .mat { filter: drop-shadow(0 0 8px var(--gold)); }
+@keyframes mat { 0%, 76%, 100% { transform: none; } 81% { transform: rotate(-7deg); } 87% { transform: rotate(6deg); } 92% { transform: rotate(-3deg); } 96% { transform: rotate(1.500deg); } }
 .home > p { margin: 8px 0 16px; font-size: 15px; } .home .btn + .btn { margin-top: 8px; } .home { margin-bottom: 24px; }
 .sec { margin: 32px 0 16px; font-size: 24px; } .pics { margin-top: 0; margin-bottom: 16px; border-radius: var(--r); }
 .u-ic { border: 1px solid var(--border); } .tabs { background: var(--bg); }
@@ -904,7 +906,7 @@ body:has(.tk-bar) #toast { bottom: calc(232px + env(safe-area-inset-bottom)); } 
 
 /* ---------- финал: матрёшка с сюрпризом ---------- */
 .gift { display: flex; align-items: center; gap: 16px; min-height: 96px; margin-bottom: 16px; padding: 16px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--border); text-align: left; animation: ac-gold 1s ease-in-out infinite; }
-.gift > i { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 16px; background: var(--gold-soft); color: var(--gold); } .gift .ic { width: 28px; height: 28px; }
+.gift > i { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 16px; background: var(--gold-soft); color: var(--gold); } .gift .ic { width: 28px; height: 28px; } .gift > .g-doll { background: none; }
 .gift.show { border-color: rgba(255, 208, 102, .34); background: linear-gradient(120deg, rgba(255, 208, 102, .12), transparent 70%), var(--surface); animation: gift .5s cubic-bezier(.2, 1.5, .4, 1); }
 @keyframes gift { from { transform: scale(.94); } }
 .gift b { font-size: 17px; } .result .gift p { max-width: none; margin: 4px 0 0; font-size: 15px; line-height: 1.4; color: var(--text); } .gift small { display: block; margin-top: 4px; font-size: 13px; color: var(--text-2); }

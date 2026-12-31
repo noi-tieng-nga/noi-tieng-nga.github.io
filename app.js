@@ -745,7 +745,7 @@ function finish() {
   $("#pBody").innerHTML = `<div class="result">
     ${AppCharacter.pair("success", "idle")}
     <h2>${title}</h2><p>${sub}</p>
-    <div id="gift" class="gift"><i>${ICON("doll")}</i><div><b>${T("Открываем матрёшку…")}</b></div></div>
+    <div id="gift" class="gift"><i class="g-doll">${ART.doll()}</i><div><b>${T("Открываем матрёшку…")}</b></div></div>
     <div class="res-stats"><div><b>+${xp}</b>${T("очков")}</div><div><b>${P.correct}/${P.total}</b>${T("с первого раза")}</div><div><b>${streakNow()}</b>${T("дней подряд")}</div></div>
     ${l && l === l.u.lessons[l.u.lessons.length - 1] ? missionHtml(l.u) : ""}
   </div>`;

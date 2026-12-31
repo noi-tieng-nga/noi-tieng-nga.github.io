@@ -34,7 +34,7 @@ const JOY = (() => {
   /* Звёзды темы: первый шаг уже сделан, дальше звезда за урок, в конце матрёшка. */
   function way(u) {
     const part = partOf(nextLesson()), cur = u.lessons.find(l => !isDone(l.id)), all = !cur, done = unitDone(u);
-    return `<div class="way" role="img" aria-label="${T("Звёзд: {0} из {1}", done, u.lessons.length)}"><i class="on go">${ICON("check")}</i>${u.lessons.map(l => `<i class="${isDone(l.id) ? "on" : l === cur ? "cur" : ""}"${l === cur ? ` style="--p:${part ? Math.max(12, Math.round(part.i / part.steps.length * 100)) : 0}"` : ""}>${ICON("star")}</i>`).join("")}<i class="doll${all ? " on" : ""}">${ICON("doll")}</i></div>`;
+    return `<div class="way" role="img" aria-label="${T("Звёзд: {0} из {1}", done, u.lessons.length)}"><i class="on go">${ICON("check")}</i>${u.lessons.map(l => `<i class="${isDone(l.id) ? "on" : l === cur ? "cur" : ""}"${l === cur ? ` style="--p:${part ? Math.max(12, Math.round(part.i / part.steps.length * 100)) : 0}"` : ""}>${ICON("star")}</i>`).join("")}<i class="doll${all ? " on" : ""}">${ART.doll()}</i></div>`;
   }
   function goal(nl) {
     const p = partOf(nl), left = nl.u.lessons.length - unitDone(nl.u);
