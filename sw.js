@@ -1,5 +1,5 @@
 // Офлайн-кэш курса. При изменении файлов курса увеличьте версию.
-const CACHE = "rus-v27";
+const CACHE = "rus-v28";
 const FILES = ["./", "index.html", "style.css", "text.js", "icons.js", "art.js", "character.js", "soft.js", "voice.js", "course.js", "numbers.js", "stories.js", "vi-course.js", "vi-numbers.js", "vi-stories.js", "lang.js", "vox.js", "sfx.js", "facts.js", "joy.js", "pal.js", "act.js", "photo.js", "net.js", "account.js", "mic.js", "live.js", "qr.js", "room.js", "talk.js", "app.js", "pwa.js", "icons/a-48.png", "icons/a-192.png", "icons/a-512.png", "icons/a-mask-512.png", "icons/a-apple-180.png", "manifest.webmanifest", "manifest-ru.webmanifest"];
 
 // Картинки меняются редко, поэтому лежат отдельно и при обновлении приложения заново не качаются. Поменяли картинку — увеличьте версию.
@@ -10,11 +10,13 @@ const VOICE = "rus-voice-2", KEEP = [ART, VOICE];
 const pics = () => caches.open(ART).then(c => Promise.all(PICS.map(u => c.match(u).then(r => r || c.add(u)))));
 
 self.addEventListener("install", e => {
-  e.waitUntil(Promise.all([caches.open(CACHE).then(c => c.addAll(FILES)), pics()]).then(() => self.skipWaiting()));
+  e.waitUntil(Promise.all([caches.open(CACHE).then(c => c.addAll(FILES.map(u => new Request(u, { cache: "reload" })))), pics()]).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith("rus-") && k !== CACHE && !KEEP.includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
+// Chrome иногда держит новую версию «в ожидании», хотя skipWaiting уже был: страница просит ещё раз
+self.addEventListener("message", e => { if (e.data === "swap") self.skipWaiting(); });
 // Сначала сеть (чтобы обновления приходили сразу). Если сеть молчит дольше 4 секунд
 // или её нет — отдаём из кэша, чтобы приложение не «висело» при плохом интернете.
 self.addEventListener("fetch", e => {
@@ -31,7 +33,8 @@ self.addEventListener("fetch", e => {
     let done = false;
     const fromCache = () => caches.match(req, { ignoreSearch: true });
     const timer = setTimeout(() => fromCache().then(r => { if (r && !done) { done = true; resolve(r); } }), 4000);
-    fetch(req).then(r => {
+    // no-cache: GitHub разрешает 10 минут брать файл из памяти телефона, а нам нужен свежий; не изменился — придёт короткое «304»
+    fetch(req, { cache: "no-cache" }).then(r => {
       if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
       if (!done) { done = true; clearTimeout(timer); resolve(r); }
     }).catch(() => fromCache().then(r => { if (!done) { done = true; clearTimeout(timer); resolve(r || Response.error()); } }));

@@ -375,6 +375,7 @@ function buildReview(items) {
 /* ========== player ========== */
 // что прозвучит в уроке: записи голоса загружаем заранее
 const voiced = st => st.story ? st.story.lines.map(l => [l.ru, l.who]) : st.who ? st.item.ru.split("|").map((t, i) => [t, st.who[i]]) : [st.a && st.a.ru, st.b && st.b.ru, st.heard && st.heard.ru, st.item && st.item.ru, st.gap && fillGap(st.gap), ...(st.bank || []).filter(w => VOWEL.test(w)), ...(st.items || []).map(i => i.ru), ...((st.block && st.block.ex) || []).map(s => s.split("|")[0])].filter(Boolean).map(t => [t]);
+const UPD = { ready: false };   // скачана новая версия, ждём удобной минуты
 let P = null;
 const PRAISE = [T("Верно!"), T("Отлично!"), T("Супер!"), T("Так держать!"), T("Правильно!"), T("Великолепно!")];
 function startLesson(l) {
@@ -818,7 +819,7 @@ function glide(tab) {
     out.cancel();
   }, 100);
 }
-function go(tab) { S.tab = tab; save(); render(); window.scrollTo(0, 0); }
+function go(tab) { S.tab = tab; save(); if (UPD.ready) return location.reload(); render(); window.scrollTo(0, 0); }
 
 function topBar() {
   const dx = dayXp(), pct = Math.min(100, Math.round(dx / S.goal * 100));
@@ -1182,4 +1183,14 @@ document.addEventListener("keydown", e => {
   render(); warm(); PHOTO.shared(); ACC.back(); ACC.sync(); TALK.arrive();
   if (get) PWA.sheet();
 })();
-if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+/* Новая версия приходит сама: развернули приложение — спрашиваем сайт, скачалась — перезагружаем страницу.
+   Только на главном, когда ничего не открыто; урок, разговор и снимок не прерываем, там ждём смены вкладки (go). */
+if ("serviceWorker" in navigator) {
+  const sw = navigator.serviceWorker; let had = !!sw.controller;
+  const swap = () => { if (UPD.ready && ME && S.tab === "home" && !P && $("#modal").hidden && $("#login").hidden) location.reload(); };
+  sw.addEventListener("controllerchange", () => { UPD.ready = had; had = true; swap(); });   // самая первая установка не в счёт
+  const nudge = w => { if (w && w.state === "installed") w.postMessage("swap"); };   // скачалась, но не включилась
+  const watch = r => { const w = r.installing; if (w) w.addEventListener("statechange", () => setTimeout(nudge, 1000, w)); nudge(r.waiting); };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) return; swap(); sw.getRegistration().then(r => { if (r) { nudge(r.waiting); return r.update(); } }).catch(() => {}); });
+  window.addEventListener("load", () => sw.register("sw.js").then(r => { watch(r); r.addEventListener("updatefound", () => watch(r)); }).catch(() => {}));
+}
