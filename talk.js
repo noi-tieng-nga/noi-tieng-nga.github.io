@@ -222,7 +222,7 @@ const TALK = (() => {
   async function flow() {
     const me = ++turn, [a, b] = pair(); let told = false, n = 0;
     hush(); err = ""; again = null; now = null; sound = null; sec = 99; phase = "open"; LIVE.wake();
-    job = LIVE.chat({ a, b, past: log().slice(-6).filter(x => Date.now() - x.id < 3600000),
+    job = LIVE.chat({ a, b, mute: () => !!S.flowQuiet, past: log().slice(-6).filter(x => Date.now() - x.id < 3600000),
       say: (x, ok) => { if (me !== turn || document.hidden) return false; if (!LIVE.mute(x.tl)) return LIVE.say(x.to, x.tl, S.voice, ok); if (!told) toast(T("На телефоне нет голоса для этого языка. Покажите фразу крупно.")); told = true; return false; },
       on: (what, x) => {
         if (what === "left") { left = x; if (S.tab === "talk") drawLeft(); return; }
@@ -303,7 +303,7 @@ const TALK = (() => {
       ${dead === "again" ? `<div class="card"><p>${T("Разговор открыт на другом экране")}</p><button class="btn primary" id="tkHere">${T("Продолжить здесь")}</button></div>` : alone && !dead ? qrCard() : ""}<div id="tkEnd"></div>
       <p class="muted small">${T("Перевод делает программа, она может ошибиться. Лекарства, документы и деньги проверяйте у человека.")} ${room ? T("Речь переводит сервис Soniox, сообщения Cloudflare. Разговор хранится на телефонах, недоставленное ждёт на сервере до 7 дней.") : T("Речь переводит сервис Soniox. Разговор хранится только на этом телефоне.")}</p>
       ${list.length && !room ? `<p class="ph-f"><button class="link" id="tkClear">${T("Стереть разговор")}</button></p>` : ""}
-      ${room && (alone || dead) && !job ? "" : `<div class="tk-bar"><div class="tk-st"><p id="tkSay" role="status"></p><small id="tkLeft"></small></div><button id="tkMic">${ICON("mic")}</button>${job ? "" : `<button class="tk-call" id="tkCall">${ICON("qr")}<span>${room ? T("Код") : T("Позвать")}</span></button>`}</div>`}</div>`;
+      ${room && (alone || dead) && !job ? "" : `<div class="tk-bar"><div class="tk-st"><p id="tkSay" role="status"></p><small id="tkLeft"></small></div><button id="tkMic">${ICON("mic")}</button>${job ? job.chat ? `<button class="tk-call ${S.flowQuiet ? "off" : ""}" id="tkVoice" aria-pressed="${!S.flowQuiet}">${ICON("sound")}<span>${S.flowQuiet ? T("Без звука") : T("Со звуком")}</span></button>` : "" : `<button class="tk-call" id="tkCall">${ICON("qr")}<span>${room ? T("Код") : T("Позвать")}</span></button>`}</div>`}</div>`;
     ROOM.pen(canWrite() && !job && { hint: T("Написать сообщение"), label: T("Отправить"), send: write, del: rub, ed: { now: T("Исправляете фразу"), rub: T("Удалить"), no: T("Отмена") } });
     bindRows(); ROOM.origBind();
     drawMic(); drawLeft(); drawNow();
@@ -315,6 +315,7 @@ const TALK = (() => {
     on("#tkMic", tap); on("#tkAgain", () => again && run(again));
     on("#tkClear", () => { if (confirm(T("Стереть весь разговор? Это нельзя отменить."))) { hush(); leave(); lsDel(logKey()); sound = null; err = ""; draw(); } });
     $$("[data-pair]").forEach(b => b.onclick = () => { S.pair = b.dataset.pair; sound = null; err = ""; again = null; save(); draw(); });
+    on("#tkVoice", () => { S.flowQuiet = S.flowQuiet ? 0 : 1; save(); if (S.flowQuiet) hush(); draw(); toast(S.flowQuiet ? T("Перевод только на экране. Можно говорить без пауз.") : T("Перевод снова звучит вслух.")); });
     $$("[data-flow]").forEach(b => b.onclick = () => { S.flow = b.dataset.flow ? 1 : 0; err = ""; again = null; save(); draw(); });
     $$("[data-hear]").forEach(b => b.onclick = () => { const x = item(b); if (!speak(x.to, x.tl)) toast(T("На телефоне нет голоса для этого языка. Покажите фразу крупно.")); });
     $$("[data-big]").forEach(b => b.onclick = () => { const x = item(b); modal(`<p class="tk-big" lang="${x.tl}">${esc(x.to)}</p><p class="muted" lang="${x.from}">${esc(x.text)}</p>`); });

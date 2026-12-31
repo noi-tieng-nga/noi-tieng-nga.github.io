@@ -92,7 +92,7 @@ const LIVE = (() => {
     }, 500);
     // Soniox отметил конец фразы. Но бывает пауза внутри неё («Дорого! А за сто?»): ждём, пока и микрофон стихнет. В шуме он не стихает: тогда хватит полутора секунд без новых слов
     let paused = 0, voice = 0;
-    const calm = () => { if (paused && (Date.now() - voice > 700 || Date.now() - paused > 1500)) stop(); };
+    const calm = () => { if (paused && (Date.now() - voice > 800 || Date.now() - paused > 1500)) stop(); };
     const connect = () => {
       ws = new WebSocket(pass.url, ["soniox-api-key", pass.key]); ws.binaryType = "arraybuffer";
       later(() => { if (!ready) end("net"); }, 10000);
@@ -136,14 +136,14 @@ const LIVE = (() => {
      громче обычного шума. Замолчали: фраза переведена и звучит. Ответить можно сразу:
      - заговорили, пока фраза ещё переводится: звук копится, перевод прочтём, когда замолчат;
      - заговорили поверх чтения: чтение замолкает, и мы слушаем. Говорит тот же человек: прерванное потом прочтём снова.
-     Свой голос из динамика отличаем по громкости (echo, меряем на первой прочитанной фразе) и по словам (mine).
-     say(фраза, готово) читает вслух и вернёт false, если нечем. on: state (hear, wait, say), said (список реплик), text, loud, left.
+     Свой голос из динамика отличаем по громкости (echo, меряем первые полторы секунды и уточняем на каждой фразе) и по словам (mine).
+     say(фраза, готово) читает вслух и вернёт false, если нечем; mute() — вслух не читать. on: state (hear, wait, say), said (список реплик), text, loud, left.
      done: "quiet", если две минуты тишины, иначе ошибка с kind. */
   const IDLE = 120000, words = s => s.toLowerCase().normalize("NFC").match(/[\p{L}\p{N}]+/gu) || [];
   const echoOf = (x, y) => { if (!y || x.from !== y.tl) return false; const a = words(x.text), b = new Set(words(y.to)); return a.length > 0 && a.filter(w => b.has(w)).length >= a.length * .7; };
   function chat(o) {
     let m, cur = null, ring = [], hits = [], floor = .004, boost = 1, boostAt = 0, over = false, leaving = false, came = Date.now(), lastOk = Date.now(), lock = null, settle;
-    let queue = [], tts = false, peak = 0, echo = 0, cut = null, spoke = null, past = (o.past || []).slice(-6);   // queue: что ещё прочесть вслух; echo: как громко телефон слышит сам себя, 0 ещё не знаем
+    let queue = [], tts = false, own = [], echo = 0, strikes = 0, cut = null, spoke = null, past = (o.past || []).slice(-6);   // queue: что ещё прочесть вслух; own и echo: как громко телефон слышит сам себя, 0 ещё не знаем; strikes: сколько раз перебил сам себя
     const done = new Promise((ok, no) => settle = { ok, no }), on = o.on, nap = ms => new Promise(r => setTimeout(r, ms));
     const end = x => {
       if (over) return; over = true; clearInterval(tick); if (cur) cur.cancel(); if (cut) cut(true); if (m) m.off(); if (lock) lock.release().catch(() => {});
@@ -152,19 +152,19 @@ const LIVE = (() => {
     const talking = n => hits.filter(Boolean).length > n;
     const frame = (pcm, loud) => {
       came = Date.now(); if (over) return; on("loud", tts ? 0 : loud);
-      if (cur && cur.open) { if (!cur.words) learn(loud); const hot = loud > level(); hits.push(hot); if (hits.length > 5) hits.shift(); return cur.push(pcm, hot); }
-      if (tts) peak = Math.max(peak, loud); else learn(loud);
+      if (cur && cur.open) { louds.push(loud); if (loud < floor) learn(loud); const hot = loud > level(); hits.push(hot); if (hits.length > 5) hits.shift(); return cur.push(pcm, hot); }
+      if (tts) { own.push(loud); if (!echo && own.length > 15) echo = Math.max(.004, ...own); } else learn(loud);
       const base = level();
-      ring.push(pcm); hits.push(loud > (tts ? Math.max(base, echo ? echo * 1.6 : 9) : base)); if (hits.length > 5) hits.shift();
+      ring.push(pcm); hits.push(loud > (tts ? Math.max(base, echo && strikes < 3 ? echo * 1.6 : 9) : base)); if (hits.length > 5) hits.shift();
       if (cur) { if (ring.length > 40) ring.shift(); return; }   // прошлая фраза ещё переводится, а говорят уже следующую: не теряем
       if (tts ? talking(3) : !leaving && talking(2)) { if (tts) { if (cut && !leaving) cut(false); } else if (idle) phrase(); }
       else while (ring.length > 8) ring.shift();   // 0,8 с до голоса: начало слова не срезано
     };
     const level = () => Math.max(.008, Math.min(floor * 2.5, floor + .03)) * (Date.now() - boostAt < 20000 ? boost : 1);   // громче этого: голос
-    const learn = loud => { floor += (Math.min(loud, .05) - floor) * (loud < floor ? .3 : .04); };   // привыкаем к шуму вокруг, но не к речи
-    let idle = true;   // между фразами: ничего не переводим и не читаем
+    const learn = loud => { floor += (Math.min(loud, .05) - floor) * (loud < floor ? .3 : .04); };   // привыкаем к шуму вокруг. Пока говорят, порог только опускаем: иначе свой же голос сочтём шумом
+    let louds = [], idle = true;   // louds: громкость этой фразы, кадр за кадром; idle: между фразами: ничего не переводим и не читаем
     async function phrase(held = [], broke = false) {   // held: ещё не прочитано вслух; broke: первую из них перебили
-      idle = false; const from = ring; ring = []; hits = [];
+      idle = false; const from = ring; ring = []; hits = []; louds = [];
       const j = cur = start({ a: o.a, b: o.b, pass: o.pass, feed: { frames: from, rate: m.rate, past }, on: (what, x) => { if (what === "wait") { if (j.words) on("state", "wait"); } else if (what === "text" || what === "left") on(what, x); } });
       on("state", "hear");
       try {
@@ -173,10 +173,11 @@ const LIVE = (() => {
         if (parts.length) {
           boost = 1; lastOk = Date.now(); past = [...past, ...parts].slice(-6); on("said", parts);
           queue = [...(broke && parts[0].from !== held[0].from ? held.slice(1) : held), ...parts];   // ответил другой человек: он уже понял, прерванное не повторяем
-        } else { queue = held; if (broke) echo = 9; on("state", "hear"); }   // перебил сам себя: больше так не слушаем
+        } else { queue = held; if (broke) strikes++; on("state", "hear"); }   // перебил сам себя: больше так не слушаем
       } catch (e) {
         if (over) return; cur = null; if (e.kind !== "empty") return end(e);
-        queue = held; if (broke) echo = Math.min(9, echo * 1.5); boost = Math.min(2, boost * 1.4); boostAt = Date.now();   // это был шум, а не речь: недолго ждём звук погромче
+        queue = held; if (broke) strikes++; boost = Math.min(2, boost * 1.4); boostAt = Date.now();   // это был шум, а не речь: запоминаем его громкость и недолго ждём звук погромче
+        hits = []; if (louds.length > 10) floor = Math.min(.05, louds.sort((x, y) => x - y)[louds.length >> 1]);
         on("state", "hear");
       }
       next();
@@ -184,12 +185,13 @@ const LIVE = (() => {
     // после фразы: кто-то уже говорит, значит слушаем дальше; иначе читаем накопленное
     async function next() {
       if (!leaving && hits.length > 1 && hits.slice(-2).every(Boolean)) return phrase(queue.splice(0));
+      if (o.mute && o.mute()) queue = [];   // перевод только на экране: микрофон слушает без перерыва
       if (queue.length) {
-        tts = true; peak = 0; ring = []; hits = []; on("state", "say"); let whole = true;
-        while (queue.length && whole && !over) { spoke = queue[0]; whole = await new Promise(ok => { cut = ok; if (!o.say(spoke, () => ok(true))) ok(true); }); cut = null; if (whole) queue.shift(); }
+        tts = true; ring = []; hits = []; on("state", "say"); let whole = true;
+        while (queue.length && whole && !over) { spoke = queue[0]; own = []; whole = await new Promise(ok => { cut = ok; if (!o.say(spoke, () => ok(true))) ok(true); }); cut = null; if (!whole) break; queue.shift(); if (own.length > 8) { const p = Math.max(.004, ...own); echo = echo ? Math.min(p, echo * 1.2) : p; } }   // тише прежнего верим сразу: в прошлый раз мог говорить человек
         if (over) return;
         if (!whole) { quiet(); tts = false; return phrase(queue.splice(0), true); }
-        await nap(250); if (over) return; if (echo < 9) echo = Math.max(echo * .8, peak, .004);   // хвост своего голоса в комнате
+        await nap(250); if (over) return;   // хвост своего голоса в комнате
         tts = false; ring = []; hits = []; lastOk = Date.now();
       }
       if (leaving) return end(); hits = []; idle = true; on("state", "hear");
