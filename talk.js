@@ -224,7 +224,7 @@ const TALK = (() => {
       if (me !== turn) return;
       if (what === "go") { if (phase === "open") phase = "hear"; drawMic(); }
       else if (what === "wait") { phase = "wait"; drawMic(); }
-      else if (what === "loud") { const m = $("#tkMic"); if (m) m.style.setProperty("--loud", Math.min(1, x * 6).toFixed(2)); }
+      else if (what === "loud") LIVE.wave($("#tkMic"), x);
       else if (what === "sec") { if (x !== sec) { sec = x; drawMic(); } }
       else if (what === "text") { now = x; drawNow(); }
     } });
@@ -254,7 +254,7 @@ const TALK = (() => {
         if (what === "left") { left = x; if (S.tab === "talk") drawLeft(); return; }
         if (me !== turn) return;
         if (what === "state") { phase = x; if (x === "hear") { now = null; drawNow(true); } drawMic(); }
-        else if (what === "loud") { const m = $("#tkMic"); if (m) m.style.setProperty("--loud", Math.min(1, x * 6).toFixed(2)); }
+        else if (what === "loud") LIVE.wave($("#tkMic"), x);
         else if (what === "text") { now = x; drawNow(); }
         else if (what === "said") { keep([...log(), ...x.map(y => ({ id: Date.now() + n++, ...y }))]); now = null; draw(); down(); }
       } });

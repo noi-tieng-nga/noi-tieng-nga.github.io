@@ -24,6 +24,33 @@ const LIVE = (() => {
   const quiet = () => { if (TTS) speechSynthesis.cancel(); };
   const wake = () => { if (TTS) speechSynthesis.speak(new SpeechSynthesisUtterance("")); };   // iPhone разрешает голос только после нажатия: разрешаем заранее
 
+  /* ---------- волна вокруг микрофона: дышит в тишине, растёт от голоса ---------- */
+  const calm = matchMedia("(prefers-reduced-motion: reduce)"); let wv = null;   // кто просил меньше движения, видит простой круг из style.css
+  function wave(m, x) {
+    if (!m) return; x = Math.min(1, x * 6); m.style.setProperty("--loud", x.toFixed(2)); if (calm.matches || !m.classList.contains("hear")) return;
+    if (!wv || wv.m !== m) {
+      const c = document.createElement("canvas"), k = Math.min(3, devicePixelRatio || 1), css = getComputedStyle(m), old = wv; if (old) old.c.remove();
+      c.className = "tk-wave"; c.width = c.height = 104 * k; c.setAttribute("aria-hidden", "true"); m.prepend(c);
+      wv = { m, c, g: c.getContext("2d"), k, v: old ? old.v : 0, s: old ? old.s : 0, t: performance.now(), bad: css.getPropertyValue("--bad-c"), line: css.getPropertyValue("--accent-c") };
+      if (!old) requestAnimationFrame(paint);
+    }
+    wv.to = Math.pow(x, .7); wv.came = performance.now();
+  }
+  function paint(now) {
+    const o = wv, { m, c, g, k } = o, dt = Math.min(100, Math.max(0, now - o.t)), hear = m.isConnected && m.classList.contains("hear"), to = hear && now - o.came < 500 ? o.to : 0, t = now / 1000;
+    o.t = now; o.v += (to - o.v) * (1 - Math.exp(-dt / (to > o.v ? 60 : 240))); o.s += ((hear ? 1 : 0) - o.s) * (1 - Math.exp(-dt / 120));   // растёт быстро, опадает мягко
+    if (!m.isConnected || (!hear && o.s < .03)) { c.remove(); wv = null; return; }
+    g.setTransform(k, 0, 0, k, 52 * k, 52 * k); g.clearRect(-52, -52, 104, 104);
+    for (let i = 2; i >= 0; i--) {
+      const base = 33 + o.s * (2.5 + i * .8 + .8 * Math.sin(t * 1.7 - i)) + o.v * (2.5 + i * 2.2), wob = .5 + o.v * 2.8; g.beginPath();
+      for (let j = 0; j <= 72; j++) { const a = j * Math.PI / 36, r = Math.min(48, base + wob * (Math.sin(a * 2 + t * (1.9 + i * .5) + i * 2) + .7 * Math.sin(a * 3 - t * (2.6 - i * .4) + i) + .15 * Math.sin(a * 5 + t * 3.1)) / 1.5); g[j ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r); }
+      g.closePath(); g.fillStyle = `rgba(${o.bad}, ${(o.s * [.42, .26, .15][i]).toFixed(3)})`; g.fill();
+      if (i === 2) { g.strokeStyle = `rgba(${o.line}, ${(o.s * (.18 + o.v * .5)).toFixed(3)})`; g.lineWidth = 1; g.stroke(); }
+    }
+    g.globalCompositeOperation = "destination-out"; g.beginPath(); g.arc(0, 0, 33.5, 0, 7); g.fillStyle = "#000"; g.fill(); g.globalCompositeOperation = "source-over";
+    requestAnimationFrame(paint);
+  }
+
   async function mic(ac, onFrame) {
     let stream, node, src;
     const off = () => { if (stream) stream.getTracks().forEach(t => t.stop()); if (ac.state !== "closed") ac.close().catch(() => {}); };
@@ -210,5 +237,5 @@ const LIVE = (() => {
     })().catch(e => end(e.kind ? e : fail("nomic")));
     return { stop, cancel: () => { if (tts) quiet(); end(fail("off")); }, done, chat: true };
   }
-  return { start, chat, reader, say, mute, quiet, wake };
+  return { start, chat, reader, say, mute, quiet, wake, wave };
 })();

@@ -89,7 +89,7 @@
       if (me !== job) return;
       if (what === "go") { if (phase === "open") phase = "hear"; drawMic(); }
       else if (what === "wait") { phase = "wait"; drawMic(); }
-      else if (what === "loud") { const m = $("#gMic"); if (m) m.style.setProperty("--loud", Math.min(1, x * 6).toFixed(2)); }
+      else if (what === "loud") LIVE.wave($("#gMic"), x);
       else if (what === "sec") { if (x !== sec) { sec = x; drawMic(); } }
       else if (what === "text") { now = x; drawNow(); }
     } });
