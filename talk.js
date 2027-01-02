@@ -171,10 +171,10 @@ const TALK = (() => {
     keep(log().filter(y => y !== x && String(y.id) !== id)); r.link.say({ id: "w" + Date.now() + "-" + ++count, from: x.from, tl: x.tl, text: "", to: "", w: 1, re: id }); hush(); draw(); toast(T("Фраза удалена"));
   }
   async function write(text, undo, re) {
-    const r = room; if (!r) return undo(); err = ""; const old = re && log().find(y => String(y.id) === re); if (re && (!old || old.text === text)) return;
+    const r = room; if (!r) return undo(); if (need()) { undo(); return askWho(); } err = ""; const old = re && log().find(y => String(y.id) === re); if (re && (!old || old.text === text)) return;
     const m = { id: "w" + Date.now() + "-" + ++count, text, re }, ctx = ROOM.before(log(r), r.my, re); r.sent.push(m); draw(); down();
     try {
-      const x = await r.link.write(m.id, text, ctx); r.sent = r.sent.filter(y => y !== m); if (all.get(r.code) !== r || r.me !== ME) return;
+      const x = await r.link.write(m.id, text, ctx, WHO.side(who(), woman(), north(), true)); r.sent = r.sent.filter(y => y !== m); if (all.get(r.code) !== r || r.me !== ME) return;
       const item = { id: m.id, from: x.from, tl: x.tl, text, to: x.to, w: 1 }; sound = null;
       keep(re ? log(r).map(y => String(y.id) === re ? { ...y, ...item, id: y.id, e: 1 } : y) : [...log(r), item], r); r.link.say(re ? { ...item, re } : item);
     } catch (e) { r.sent = r.sent.filter(y => y !== m); if (room !== r) return; err = e.kind; undo(); }
@@ -186,6 +186,25 @@ const TALK = (() => {
   }
   const qrCard = () => `<div class="card tk-qr">${QR.svg(ROOM.link(room.code))}<p>${T("Пусть собеседник наведёт камеру телефона. Приложение и вход ему не нужны.")}</p><button class="btn" data-share>${T("Отправить ссылку")}</button></div>`;
 
+  /* ---------- к кому обращаемся (who.js) ---------- */
+  // В переводчике люди меняются: после трёх часов тишины спрашиваем снова. В комнате собеседник один, выбор лежит при ней
+  const AD = () => "r1_ad:" + ME, viet = () => pair().includes("vi"), woman = () => !!(PEOPLE[ME] || {}).f, north = () => !VIET && REGION === "b";
+  const who = () => {
+    if (room) return (infos().find(x => x.code === room.code) || {}).ad || "";
+    const x = read(AD(), {}), l = log().at(-1); return x.k && Date.now() - Math.max(x.at || 0, l ? +l.id || 0 : 0) < 3 * 36e5 ? x.k : "";
+  };
+  const need = () => viet() && !WHO.known(who()), look = k => ({ l: MY, k, f: woman(), north: north() });
+  // «я» и «ты» для того, кто говорит не по-вьетнамски: это хозяин телефона или собеседник
+  const form = () => viet() ? WHO.side(who(), woman(), north(), room ? room.my !== "vi" : MY !== "vi") : null;
+  function askWho(then) {
+    const r = room; modal(WHO.html(look(who() || (r ? "" : read(AD(), {}).k))));
+    $$("#mBody [data-ad]").forEach(b => b.onclick = () => {
+      $("#modal").hidden = true; if (room !== r) return; const k = b.dataset.ad;
+      if (r) setInfo(r.code, { ad: k }); else lsSet(AD(), JSON.stringify({ k, at: Date.now() }));
+      if (then) then(); else draw();
+    });
+  }
+
   /* ---------- одна фраза ---------- */
   async function run(o) {
     const me = ++turn, [a, b] = pair();
@@ -193,7 +212,7 @@ const TALK = (() => {
     if (!o.sound) LIVE.wake();
     const R = room; if (R) { R.late = null; R.link.tell({ t: "now", on: true }); }
     const quit = () => { if (!R) return; R.link.tell({ t: "now", on: false }); if (R.late) { speak(R.late.to, R.late.tl); R.late = null; } };
-    job = LIVE.start({ a, b, ...(R ? { force: R.my } : {}), ...o, on: (what, x) => {
+    job = LIVE.start({ a, b, ad: form(), ...(R ? { force: R.my } : {}), ...o, on: (what, x) => {
       if (what === "left") { left = x; if (S.tab === "talk") drawLeft(); return; }
       if (me !== turn) return;
       if (what === "go") { if (phase === "open") phase = "hear"; drawMic(); }
@@ -222,7 +241,7 @@ const TALK = (() => {
   async function flow() {
     const me = ++turn, [a, b] = pair(); let told = false, n = 0;
     hush(); err = ""; again = null; now = null; sound = null; sec = 99; phase = "open"; LIVE.wake();
-    job = LIVE.chat({ a, b, mute: () => !!S.flowQuiet, past: log().slice(-6).filter(x => Date.now() - x.id < 3600000),
+    job = LIVE.chat({ a, b, ad: form(), mute: () => !!S.flowQuiet, past: log().slice(-6).filter(x => Date.now() - x.id < 3600000),
       say: (x, ok) => { if (me !== turn || document.hidden) return false; if (!LIVE.mute(x.tl)) return LIVE.say(x.to, x.tl, S.voice, ok); if (!told) toast(T("На телефоне нет голоса для этого языка. Покажите фразу крупно.")); told = true; return false; },
       on: (what, x) => {
         if (what === "left") { left = x; if (S.tab === "talk") drawLeft(); return; }
@@ -238,17 +257,20 @@ const TALK = (() => {
     job = null; phase = ""; now = null; ended = Date.now(); draw(); down(); if (why === "quiet") toast(T("Долго тихо, разговор остановлен."));
   }
   const ready = () => !room || (room.up && room.on && !!room.lang), canWrite = () => !!room && room.up && !!room.lang;   // писать можно и тому, кого нет: прочтёт, когда зайдёт
-  const tap = () => { if (job && job.chat && phase !== "open") job.stop(); else if (!job) { if (Date.now() - ended > 700 && ready()) S.flow && !room ? flow() : run({}); } else if (phase === "open") { leave(); draw(); } else if (phase !== "wait") job.stop(); };   // микрофон ещё не включился: просто отменяем
+  const begun = () => { if (ready() && !job) S.flow && !room ? flow() : run({}); };
+  const tap = () => { if (job && job.chat && phase !== "open") job.stop(); else if (!job) { if (Date.now() - ended > 700 && ready()) need() ? askWho(begun) : begun(); } else if (phase === "open") { leave(); draw(); } else if (phase !== "wait") job.stop(); };   // микрофон ещё не включился: просто отменяем
   function leave() { if (!job && !phase) return; turn++; const j = job; job = null; phase = ""; now = null; if (room) room.link.tell({ t: "now", on: false }); if (j) { j.done.catch(() => {}); j.cancel(); } }
   addEventListener("visibilitychange", () => { if (document.hidden && job) job.stop(); });   // свернули приложение: микрофон не держим
 
   /* ---------- экран ---------- */
   const down = () => { const c = $("#app .tk-qr"); if (c) return c.scrollIntoView({ block: "start" }); const x = $("#tkEnd"); if (x) x.scrollIntoView({ block: "end", behavior: CALM.matches ? "auto" : "smooth" }); };
   const src = (x, l) => `<p class="ph-src" lang="${l}"><i>${SHORT[l] || ""}</i>${esc(x.text)}`, edited = x => x.e ? ` <small>· ${T("исправлено")}</small>` : "";
+  const wide = new Set();   // у каких фраз раскрыто «ещё»
   const wait = x => `<div class="tk-i me live">${src(x, room.my)}</p><p class="ph-to">…</p></div>`;
   // в комнате чужая фраза видна переводом, а исходные слова раскрываются кнопкой: так их удобно учить
-  const bubble = (x, last) => { const s = room && room.sent.find(y => y.re === String(x.id)), his = room && x.from !== room.my; return s ? wait(s) : `<div class="tk-i ${x.from === pair()[0] ? "me" : ""} ${his ? ROOM.isOpen(x) : ""}" data-id="${esc(x.id)}">${his ? "" : `${src(x, x.from)}${edited(x)}</p>`}<p class="ph-to" lang="${x.tl}">${esc(x.to)}${his ? edited(x) : ""}</p>${his ? ROOM.orig(x, `${src(x, x.from)}</p>`) : ""}
-    <div class="tk-b">${his ? ROOM.origBtn(x, SHORT[x.from] || "", T("Оригинал")) : ""}<button class="ph-s" data-hear>${ICON("sound")}${T("Послушать")}</button><button class="ph-s" data-big>${T("Показать крупно")}</button>${learnBtn(x.from, x.text, x.tl, x.to)}${last && sound && !job && !room && pair().includes(x.from) && pair().includes(x.tl) ? `<button class="ph-s" data-fix="${x.tl}">${SAID(x.tl)}</button>` : ""}${mine(x) && canWrite() && !job ? `<button class="ph-s" data-edit>${ICON("edit")}${T("Исправить")}</button>` : ""}</div></div>`; };
+  const bubble = (x, last) => { const s = room && room.sent.find(y => y.re === String(x.id)), his = room && x.from !== room.my; return s ? wait(s) : `<div class="tk-i ${x.from === pair()[0] ? "me" : ""} ${his ? ROOM.isOpen(x) : ""} ${wide.has(String(x.id)) ? "wide" : ""}" data-id="${esc(x.id)}">${his ? "" : `${src(x, x.from)}${edited(x)}</p>`}<p class="ph-to" lang="${x.tl}">${esc(x.to)}${his ? edited(x) : ""}</p>${his ? ROOM.orig(x, `${src(x, x.from)}</p>`) : ""}
+    <div class="tk-b">${his ? ROOM.origBtn(x, SHORT[x.from] || "", T("Оригинал")) : ""}<button class="ph-s" data-hear>${ICON("sound")}${T("Послушать")}</button><button class="ph-s tk-dots" data-dots aria-expanded="${wide.has(String(x.id))}" aria-label="${T("Ещё")}">${ICON("more")}</button>${last && sound && !job && !room && pair().includes(x.from) && pair().includes(x.tl) ? `<button class="ph-s" data-fix="${x.tl}">${SAID(x.tl)}</button>` : ""}</div>
+    <div class="tk-b tk-x"><button class="ph-s" data-big>${T("Показать крупно")}</button>${learnBtn(x.from, x.text, x.tl, x.to)}${mine(x) && canWrite() && !job ? `<button class="ph-s" data-edit>${ICON("edit")}${T("Исправить")}</button>` : ""}</div></div>`; };
   function drawNow(still) {
     const el = $("#tkNow"); if (!el) return;
     el.innerHTML = now && now.text ? `<div class="tk-i live ${now.from === pair()[0] ? "me" : ""}"><p class="ph-src" lang="${now.from}"><i>${SHORT[now.from]}</i>${esc(now.text)}</p><p class="ph-to" lang="${now.tl}">${esc(now.to) || "…"}</p></div>` : room && room.now && !job ? `<p class="g-now">${T("Собеседник говорит…")}</p>` : "";
@@ -303,7 +325,7 @@ const TALK = (() => {
       ${dead === "again" ? `<div class="card"><p>${T("Разговор открыт на другом экране")}</p><button class="btn primary" id="tkHere">${T("Продолжить здесь")}</button></div>` : alone && !dead ? qrCard() : ""}<div id="tkEnd"></div>
       <p class="muted small">${T("Перевод делает программа, она может ошибиться. Лекарства, документы и деньги проверяйте у человека.")} ${room ? T("Речь переводит сервис Soniox, сообщения Cloudflare. Разговор хранится на телефонах, недоставленное ждёт на сервере до 7 дней.") : T("Речь переводит сервис Soniox. Разговор хранится только на этом телефоне.")}</p>
       ${list.length && !room ? `<p class="ph-f"><button class="link" id="tkClear">${T("Стереть разговор")}</button></p>` : ""}
-      ${room && (alone || dead) && !job ? "" : `<div class="tk-bar"><div class="tk-st"><p id="tkSay" role="status"></p><small id="tkLeft"></small></div><button id="tkMic">${ICON("mic")}</button>${job ? job.chat ? `<button class="tk-call ${S.flowQuiet ? "off" : ""}" id="tkVoice" aria-pressed="${!S.flowQuiet}">${ICON("sound")}<span>${S.flowQuiet ? T("Без звука") : T("Со звуком")}</span></button>` : "" : `<button class="tk-call" id="tkCall">${ICON("qr")}<span>${room ? T("Код") : T("Позвать")}</span></button>`}</div>`}</div>`;
+      ${room && (alone || dead) && !job ? "" : `<div class="tk-bar"><div class="tk-st ${viet() && !job ? "ad" : ""}">${viet() && !job ? WHO.chip(look(who())) : ""}<p id="tkSay" role="status"></p><small id="tkLeft"></small></div><button id="tkMic">${ICON("mic")}</button>${job ? job.chat ? `<button class="tk-call ${S.flowQuiet ? "off" : ""}" id="tkVoice" aria-pressed="${!S.flowQuiet}">${ICON("sound")}<span>${S.flowQuiet ? T("Без звука") : T("Со звуком")}</span></button>` : "" : `<button class="tk-call" id="tkCall">${ICON("qr")}<span>${room ? T("Код") : T("Позвать")}</span></button>`}</div>`}</div>`;
     ROOM.pen(canWrite() && !job && { hint: T("Написать сообщение"), label: T("Отправить"), send: write, del: rub, ed: { now: T("Исправляете фразу"), rub: T("Удалить"), no: T("Отмена") } });
     bindRows(); ROOM.origBind();
     drawMic(); drawLeft(); drawNow();
@@ -312,12 +334,14 @@ const TALK = (() => {
     on("#tkBack", () => { toList(); draw(); scrollTo(0, 0); }); on("#tkMore", () => menu(room.code));
     on("#tkHere", () => { infos().forEach(x => { const r = all.get(x.code); if (r && r.dead === "again") connect(x); }); show(room.code); draw(); down(); });
     on("#tkYes", bellOn); on("#tkNope", () => { lsSet("r1_bell", "1"); draw(); });
-    on("#tkMic", tap); on("#tkAgain", () => again && run(again));
+    on("#tkMic", tap); on("#adOpen", () => askWho()); on("#tkAgain", () => again && run(again));
     on("#tkClear", () => { if (confirm(T("Стереть весь разговор? Это нельзя отменить."))) { hush(); leave(); lsDel(logKey()); sound = null; err = ""; draw(); } });
     $$("[data-pair]").forEach(b => b.onclick = () => { S.pair = b.dataset.pair; sound = null; err = ""; again = null; save(); draw(); });
     on("#tkVoice", () => { S.flowQuiet = S.flowQuiet ? 0 : 1; save(); if (S.flowQuiet) hush(); draw(); toast(S.flowQuiet ? T("Перевод только на экране. Можно говорить без пауз.") : T("Перевод снова звучит вслух.")); });
     $$("[data-flow]").forEach(b => b.onclick = () => { S.flow = b.dataset.flow ? 1 : 0; err = ""; again = null; save(); draw(); });
     $$("[data-hear]").forEach(b => b.onclick = () => { const x = item(b); if (!speak(x.to, x.tl)) toast(T("На телефоне нет голоса для этого языка. Покажите фразу крупно.")); });
+    $$("[data-dots]").forEach(b => b.onclick = () => { const i = b.closest(".tk-i"), on = i.classList.toggle("wide"); on ? wide.add(i.dataset.id) : wide.delete(i.dataset.id); b.setAttribute("aria-expanded", on); });
+    if (room && room.lang && !dead && !room.asked && !job && $("#modal").hidden && need()) { room.asked = 1; askWho(); }   // вошли в комнату: сначала выбираем, к кому обращаемся
     $$("[data-big]").forEach(b => b.onclick = () => { const x = item(b); modal(`<p class="tk-big" lang="${x.tl}">${esc(x.to)}</p><p class="muted" lang="${x.from}">${esc(x.text)}</p>`); });
     $$("[data-edit]").forEach(b => b.onclick = () => { const x = item(b); ROOM.edit(String(x.id), x.text); });
     $$("[data-fix]").forEach(b => b.onclick = () => { const x = item(b); if (sound && !job) run({ sound, force: b.dataset.fix, id: x.id }); });

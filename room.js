@@ -55,8 +55,8 @@ const ROOM = (() => {
       say: x => { const o = { t: "say", id: String(x.id), from: x.from, tl: x.tl, text: x.text, to: x.to, ...(x.w ? { w: 1 } : {}), ...(x.re ? { re: x.re } : {}) }; wait.set(o.id, o); hold(); raw(o); },
       // гость занимает место. take: забрать его у другого браузера
       enter: (lang, take) => raw({ t: "lang", lang, ...(take ? { take: 1 } : {}) }),
-      // перевести написанное: вернёт { from, tl, text, to }. ctx: прежние фразы, чтобы перевод понял, о чём речь
-      write: (id, text, ctx) => new Promise((ok, no) => { if (!raw({ t: "text", id, text, ctx })) return no(NET.fail("net")); texts.set(id, { ok, no, t: setTimeout(() => { texts.delete(id); no(NET.fail("busy")); }, 25000) }); }),
+      // перевести написанное: вернёт { from, tl, text, to }. ctx: прежние фразы, чтобы перевод понял, о чём речь; ad: кто кому пишет (WHO.side)
+      write: (id, text, ctx, ad) => new Promise((ok, no) => { if (!raw({ t: "text", id, text, ctx, ...(ad ? { ad } : {}) })) return no(NET.fail("net")); texts.set(id, { ok, no, t: setTimeout(() => { texts.delete(id); no(NET.fail("busy")); }, 25000) }); }).then(x => x.tl === "vi" && ad ? { ...x, to: WHO.fix(x.to, ad) } : x),
       // пропуск на речь за счёт хозяина (только гостю)
       pass: { get: () => new Promise((ok, no) => { if (!raw({ t: "pass" })) return no(NET.fail("net")); answer(false, "net"); ask = { ok, no, t: setTimeout(() => answer(false, "net"), 12000) }; }), done: async () => { raw({ t: "done" }); } },
     };

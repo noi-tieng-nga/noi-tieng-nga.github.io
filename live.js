@@ -40,21 +40,21 @@ const LIVE = (() => {
   }
 
   // Готовые слова копятся, неготовые каждый раз приходят заново
-  function reader(a, b, force) {
-    let fin = [], now = [];
+  function reader(a, b, force, ad) {
+    let fin = [], now = []; const own = (to, tl) => tl === "vi" && ad ? WHO.fix(to, ad) : to;   // ad: выбранные «я» и «ты» для вьетнамского (who.js)
     return {
       add(tokens) { now = []; (tokens || []).forEach(t => { if (!/^<\w+>$/.test(t.text)) (t.is_final ? fin : now).push(t); }); },
       get() {
         const all = fin.concat(now), said = all.filter(t => t.translation_status !== "translation"), sum = {};
         said.forEach(t => { if (t.language === a || t.language === b) sum[t.language] = (sum[t.language] || 0) + t.text.length; });
         const from = force || ((sum[b] || 0) > (sum[a] || 0) ? b : a);
-        return { from, tl: from === a ? b : a, text: said.map(t => t.text).join("").trim(), to: all.filter(t => t.translation_status === "translation").map(t => t.text).join("").trim() };
+        const tl = from === a ? b : a; return { from, tl, text: said.map(t => t.text).join("").trim(), to: own(all.filter(t => t.translation_status === "translation").map(t => t.text).join("").trim(), tl) };
       },
       // в одну запись попали оба языка: делим на реплики. Не сошлось с переводом: одна общая, ничего не теряем
       parts() {
         const all = fin.concat(now), cut = tr => all.filter(t => (t.translation_status === "translation") === tr).reduce((r, t) => { const x = r.at(-1); if (x && (x.l === t.language || !t.language)) x.t += t.text; else r.push({ l: t.language, t: t.text }); return r; }, []);
         const s = cut(false), t = cut(true), whole = x => [a, b].includes(x.l) && x.t.trim().length > 2;
-        return s.length > 1 && s.length === t.length && s.every((x, i) => whole(x) && whole(t[i]) && x.l !== t[i].l) ? s.map((x, i) => ({ from: x.l, tl: t[i].l, text: x.t.trim(), to: t[i].t.trim() })) : [this.get()];
+        return s.length > 1 && s.length === t.length && s.every((x, i) => whole(x) && whole(t[i]) && x.l !== t[i].l) ? s.map((x, i) => ({ from: x.l, tl: t[i].l, text: x.t.trim(), to: own(t[i].t.trim(), t[i].l) })) : [this.get()];
       },
     };
   }
@@ -62,10 +62,11 @@ const LIVE = (() => {
   /* o: a и b — пара языков; force — язык известен (человек поправил); sound — { frames, rate }: перевести уже записанное, без микрофона;
      feed — { frames, rate, past }: звук приносит разговор (chat ниже) через push, а фраза кончается сама, когда человек замолчал;
      pass — кто выдаёт пропуск: { get, done }, без него посредник; в комнате гость берёт пропуск у хозяина;
+     ad — слова «я» и «ты» для перевода на вьетнамский (WHO.side того, кто говорит не по-вьетнамски);
      on(что, данные): text, loud, sec (осталось секунд), wait (микрофон закрыт), left (остаток у посредника).
      Возвращает { stop, cancel, done }. done: { from, tl, text, to, sound } или ошибка с kind, а если звук есть, то и с sound. */
   function start(o) {
-    const R = reader(o.a, o.b, o.force), frames = o.sound ? o.sound.frames : o.feed ? o.feed.frames : [], on = o.on || (() => {});
+    const R = reader(o.a, o.b, o.force, o.ad), frames = o.sound ? o.sound.frames : o.feed ? o.feed.frames : [], on = o.on || (() => {});
     const give = o.pass || { get: () => NET.call("POST", "/api/pass", o.feed ? { sec: 30 } : undefined), done: id => NET.call("POST", "/api/pass/done", { id }) };
     let rate = (o.sound || o.feed || { rate: 16000 }).rate, m, ws, pass, ready = false, sent = 0, closed = !!o.sound, eos = false, over = false, stopping = false, heard = Date.now(), last = "", settle;
     const timers = [], later = (f, ms) => timers.push(setTimeout(f, ms));
@@ -98,12 +99,12 @@ const LIVE = (() => {
       later(() => { if (!ready) end("net"); }, 10000);
       ws.onopen = () => {
         if (over) return;
-        const hints = o.force ? [o.force] : [o.a, o.b];
+        const hints = o.force ? [o.force] : [o.a, o.b], ad = [o.a, o.b].includes("vi") ? WHO.hint(o.ad) : null;
         ws.send(JSON.stringify({
           model: pass.model, audio_format: "pcm_s16le", sample_rate: rate, num_channels: 1, language_hints: hints, language_hints_strict: true, enable_language_identification: true,
           translation: o.force ? { type: "one_way", target_language: o.force === o.a ? o.b : o.a } : { type: "two_way", language_a: o.a, language_b: o.b },
-          ...(o.feed ? { enable_endpoint_detection: true, max_endpoint_delay_ms: 1500,
-            context: { general: [{ key: "topic", value: "live conversation of two people" }], ...(o.feed.past.length ? { text: "Previous lines:\n" + o.feed.past.map(x => x.text.slice(0, 200)).join("\n") } : {}) } } : {}),
+          ...(o.feed ? { enable_endpoint_detection: true, max_endpoint_delay_ms: 1500 } : {}),
+          ...(o.feed || ad ? { context: { general: [{ key: "topic", value: "live conversation of two people" }, ...(ad ? ad.general : [])], ...(ad ? { translation_terms: ad.translation_terms } : {}), ...(o.feed && o.feed.past.length ? { text: "Previous lines:\n" + o.feed.past.map(x => x.text.slice(0, 200)).join("\n") } : {}) } } : {}),
         }));
         ready = true; pass.at = heard = Date.now(); later(stop, (pass.sec - 2) * 1000); pump();
       };
@@ -165,7 +166,7 @@ const LIVE = (() => {
     let louds = [], idle = true;   // louds: громкость этой фразы, кадр за кадром; idle: между фразами: ничего не переводим и не читаем
     async function phrase(held = [], broke = false) {   // held: ещё не прочитано вслух; broke: первую из них перебили
       idle = false; const from = ring; ring = []; hits = []; louds = [];
-      const j = cur = start({ a: o.a, b: o.b, pass: o.pass, feed: { frames: from, rate: m.rate, past }, on: (what, x) => { if (what === "wait") { if (j.words) on("state", "wait"); } else if (what === "text" || what === "left") on(what, x); } });
+      const j = cur = start({ a: o.a, b: o.b, ad: o.ad, pass: o.pass, feed: { frames: from, rate: m.rate, past }, on: (what, x) => { if (what === "wait") { if (j.words) on("state", "wait"); } else if (what === "text" || what === "left") on(what, x); } });
       on("state", "hear");
       try {
         const r = await j.done; if (over) return; cur = null;

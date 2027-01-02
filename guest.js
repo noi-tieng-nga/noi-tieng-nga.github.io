@@ -28,6 +28,15 @@
   const fromApp = (() => { try { return sessionStorage.getItem("r1_app") === "1"; } catch (e) { return false; } })() || matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;   // пришли из списка комнат в приложении
   const APP = () => { const u = new URL("./", location.href); u.search = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? location.search : ""; u.searchParams.set("room", ""); u.hash = ""; return u.href; };
 
+  /* К кому обращаемся (who.js): выбор для этой комнаты в r1_guest, пол гостя один раз в r1_gf. Если на телефоне есть приложение, пол берём из профиля */
+  const viet = () => [my, host].includes("vi"), me = get("r1_people", {})[(() => { try { return localStorage.getItem("r1_me"); } catch (e) { return ""; } })()];
+  let pick = null, then = null, sex = me ? !!me.f : get("r1_gf", undefined), asked = false;   // pick: окно выбора открыто, null закрыто
+  const who = () => (was() || {}).ad || "", need = () => viet() && !WHO.known(who()), look = k => ({ l: my, k, f: sex, ask: !me });
+  const form = mine => viet() ? WHO.side(who(), !!sex, false, mine) : null;
+  function askWho(next) { pick = who(); then = next || null; draw(); }
+  function picked() { if (pick !== "x" && (!WHO.good(pick) || typeof sex !== "boolean")) return draw(); note({ ad: pick }); pick = null; const f = then; then = null; draw(); if (f) f(); }
+  const sheet = () => pick === null ? "" : `<div class="modal"><div class="m-card"><button class="p-x m-x" id="gNo" aria-label="✕">✕</button><div class="m-body ${WHO.good(pick) && typeof sex !== "boolean" ? "ad-need" : ""}">${WHO.html(look(pick))}</div></div></div>`;
+
   function end(why) {
     if (job) { job.done.catch(() => {}); job.cancel(); job = null; } if (talk) talk.stop(); talk = null; LIVE.quiet(); ROOM.pen(null); step = "end"; if (["gone", "closed", "old"].includes(why) && was()) note({ gone: 1 }); if (lock) lock.release().catch(() => {});
     const text = { full: t("full"), limit: t("spent"), day: t("spent"), all: t("spent"), again: t("twice"), kicked: t("kicked"), gone: t("gone") }[why] || "", back = ["again", "kicked", "full"].includes(why);
@@ -66,15 +75,15 @@
   function rub(id) { const x = list.find(y => y.id === id); if (!x) return; list = list.filter(y => y !== x); keep(); say({ ...x, text: "", to: "" }, id); draw(); }
   async function write(text, undo, re) {
     const old = re && list.find(y => y.id === re); if (re && (!old || old.text === text)) return;
-    err = ""; const m = { re, id: "gw" + Date.now() + "-" + ++count, from: my, tl: host, text, to: "" }; sent.push(m); draw(); down();
-    try { const r = await talk.write(m.id, text, ROOM.before(list, my, re)), x = { id: m.id, from: r.from, tl: r.tl, text, to: r.to, w: 1, me: 1 }; sent = sent.filter(y => y !== m); if (!talk) return;
+    if (need()) { undo(); return askWho(); } err = ""; const m = { re, id: "gw" + Date.now() + "-" + ++count, from: my, tl: host, text, to: "" }; sent.push(m); draw(); down();
+    try { const r = await talk.write(m.id, text, ROOM.before(list, my, re), form(true)), x = { id: m.id, from: r.from, tl: r.tl, text, to: r.to, w: 1, me: 1 }; sent = sent.filter(y => y !== m); if (!talk) return;
       if (re) { list = list.map(y => y.id === re ? { ...y, ...x, id: re, e: 1 } : y); say(x, re); } else { list.push(x); talk.say(x); } keep(); }
     catch (e) { sent = sent.filter(y => y !== m); err = e.kind; undo(); }
     if (step === "talk") { draw(); down(); }
   }
   async function run() {
     LIVE.quiet(); LIVE.wake(); err = ""; now = null; sec = 99; phase = "open"; late = null;
-    const me = job = LIVE.start({ a: my, b: host, force: my, pass: talk.pass, on: (what, x) => {
+    const me = job = LIVE.start({ a: my, b: host, force: my, ad: form(my !== "vi"), pass: talk.pass, on: (what, x) => {
       if (me !== job) return;
       if (what === "go") { if (phase === "open") phase = "hear"; drawMic(); }
       else if (what === "wait") { phase = "wait"; drawMic(); }
@@ -89,7 +98,7 @@
     } catch (e) { if (me !== job) return; err = e.kind; }
     job = null; phase = ""; now = null; ended = Date.now(); talk.tell({ t: "now", on: false }); draw(); down(); if (late) speak(late); late = null;
   }
-  const tap = () => { if (!job) { if (Date.now() - ended > 700 && there && linked && joined) run(); } else if (phase === "open") { const j = job; job = null; phase = ""; j.done.catch(() => {}); j.cancel(); talk.tell({ t: "now", on: false }); draw(); } else if (phase !== "wait") job.stop(); };
+  const tap = () => { if (!job) { if (Date.now() - ended > 700 && there && linked && joined) need() ? askWho(run) : run(); } else if (phase === "open") { const j = job; job = null; phase = ""; j.done.catch(() => {}); j.cancel(); talk.tell({ t: "now", on: false }); draw(); } else if (phase !== "wait") job.stop(); };
 
   const down = () => { const x = $("#tkEnd"); if (x) x.scrollIntoView({ block: "end" }); };
   const ok = x => x.e ? ` <small>· ${t("edited")}</small>` : "";
@@ -112,10 +121,11 @@
       ${err ? `<div class="card" role="alert"><p>${err === "texts" ? t("texts") : ["limit", "day", "all"].includes(err) ? t("spent") : t("err")[err] || t("err").busy}</p></div>` : ""}
       ${bell() ? `<div class="card tk-bell"><p>${t("bell")}</p><div><button class="btn" id="gBell">${t("yes")}</button><button class="link" id="gNope">${t("nope")}</button></div></div>` : ""}<div id="tkEnd"></div>
       <p class="muted small">${t("note")}${LIVE.mute(my) ? " " + t("novoice") : ""}</p>
-      <div class="tk-bar"><div class="tk-st"><p id="gSay" role="status"></p></div><button id="gMic">${ICON("mic")}</button></div></div>
-      ${big ? `<div class="modal"><div class="m-card"><button class="p-x m-x" id="gX" aria-label="✕">✕</button><div class="m-body"><p class="tk-big" lang="${big.tl}">${esc(big.to)}</p><p class="muted" lang="${big.from}">${esc(big.text)}</p></div></div></div>` : ""}`;
-    ROOM.origBind(); if ($("#gBell")) { $("#gBell").onclick = async () => { const yes = await ROOM.bell.ask(); put("r1_bell", 1); draw(); if (yes) ROOM.bell.sync(talk, key); }; $("#gNope").onclick = () => { put("r1_bell", 1); draw(); }; }
-    ROOM.pen(linked && joined && !job && !big && { hint: t("write"), label: t("send"), send: write, del: rub, ed: t("ed") });
+      <div class="tk-bar"><div class="tk-st ${viet() && !job ? "ad" : ""}">${viet() && !job ? WHO.chip(look(who())) : ""}<p id="gSay" role="status"></p></div><button id="gMic">${ICON("mic")}</button></div></div>
+      ${big ? `<div class="modal"><div class="m-card"><button class="p-x m-x" id="gX" aria-label="✕">✕</button><div class="m-body"><p class="tk-big" lang="${big.tl}">${esc(big.to)}</p><p class="muted" lang="${big.from}">${esc(big.text)}</p></div></div></div>` : sheet()}`;
+    ROOM.origBind(); if ($("#adOpen")) $("#adOpen").onclick = () => askWho();
+    $$("[data-ad]").forEach(b => b.onclick = () => { pick = b.dataset.ad; picked(); }); $$("[data-adme]").forEach(b => b.onclick = () => { sex = b.dataset.adme === "f"; put("r1_gf", sex); picked(); }); if ($("#gNo")) $("#gNo").onclick = () => { pick = then = null; draw(); }; if ($("#gBell")) { $("#gBell").onclick = async () => { const yes = await ROOM.bell.ask(); put("r1_bell", 1); draw(); if (yes) ROOM.bell.sync(talk, key); }; $("#gNope").onclick = () => { put("r1_bell", 1); draw(); }; }
+    ROOM.pen(linked && joined && !job && !big && pick === null && { hint: t("write"), label: t("send"), send: write, del: rub, ed: t("ed") });
     drawMic(); drawNow(); $("#gMic").onclick = tap; if ($("#gLang")) $("#gLang").onclick = hello;
     const of = b => list.find(x => x.id === b.closest(".tk-i").dataset.id);
     $$("[data-hear]").forEach(b => b.onclick = () => speak(of(b))); $$("[data-edit]").forEach(b => b.onclick = () => { const x = of(b); ROOM.edit(x.id, x.text); }); $$("[data-big]").forEach(b => b.onclick = () => { big = of(b); draw(); });
@@ -134,7 +144,7 @@
       if (known && my !== host && seat !== "busy") talk.enter(my); else return hello();
     }
     if (what === "busy") { seat = "busy"; return hello(); }
-    if (what === "in") { joined = known = true; seat = ""; note({ my, host, at: Date.now(), gone: 0 }); ROOM.bell.sync(talk, key); draw(); return down(); }
+    if (what === "in") { joined = known = true; seat = ""; note({ my, host, at: Date.now(), gone: 0 }); ROOM.bell.sync(talk, key); draw(); down(); if (need() && !asked) { asked = true; askWho(); } return; }
     if (what === "peer") { there = x.on; if (!there) speaking = false; }
     if (what === "now") { speaking = x.on; if (step === "talk") drawNow(); return; }
     if (what === "say") return heard(x);

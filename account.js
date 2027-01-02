@@ -125,7 +125,9 @@ const ACC = (() => {
   /* ---------- профиль ---------- */
   const place = () => NET.api && NET.signed() ? T("Прогресс сохраняется в аккаунте") : T("Прогресс хранится на этом телефоне");
   const mine = () => !NET.api ? "" : !NET.signed() ? card(T("Прогресс не пропадёт, если сменить телефон, и откроется переводчик.")) :
-    `<div class="card set acc"><p><b id="accMail"></b></p><p class="muted" id="accLeft"></p><button class="btn" id="accOut">${T("Выйти из аккаунта")}</button><button class="btn danger" id="accDel">${T("Удалить аккаунт")}</button></div>`;
+    `<div class="card set acc"><p><b id="accMail"></b></p><p class="muted" id="accLeft"></p><button class="btn" id="accOut">${T("Выйти из аккаунта")}</button></div>`;
+  // удаление спрятано к другим удалениям, чтобы не нажать его случайно
+  const wipe = () => NET.api && NET.signed() ? `<button class="btn danger" id="accDel">${T("Удалить аккаунт")}</button>` : "";
   function bindMe() {
     bind(() => render()); if (!$("#accOut")) return;
     NET.call("GET", "/api/me").then(x => { if (!$("#accMail")) return; $("#accMail").textContent = x.email || T("Вы вошли"); $("#accLeft").textContent = T("Осталось: {0} мин разговора, {1} снимков", Math.ceil(x.speech / 60), x.photo) + (x.until ? ". " + T("Оплачено до {0}", new Date(x.until).toLocaleDateString(MY)) : ""); }, e => { if (e.kind === "auth" && S.tab === "me") render(); });
@@ -133,5 +135,5 @@ const ACC = (() => {
     $("#accOut").onclick = async () => { TALK.drop(); await sync(); await NET.call("POST", "/api/logout").catch(() => {}); leave(); };
     $("#accDel").onclick = () => { if (confirm(T("Удалить аккаунт? Почта и прогресс в нём сотрутся, это нельзя отменить. Прогресс на этом телефоне останется."))) NET.call("DELETE", "/api/me").then(leave, () => toast(T("Нет связи. Проверьте интернет и попробуйте ещё раз."))); };
   }
-  return { BY, card, bind, back, sync, touch, merge, place, mine, bindMe };
+  return { BY, card, bind, back, sync, touch, merge, place, mine, wipe, bindMe };
 })();

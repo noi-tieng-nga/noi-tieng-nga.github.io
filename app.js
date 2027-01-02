@@ -898,7 +898,7 @@ function cheatSheet(u) {
 function reviewView() {
   const due = dueItems(), seen = seenAll(), mine = mineList();
   const hard = Object.entries(S.srs).filter(([k, r]) => r.l > 0 && ITEMS.has(k)).sort((a, b) => b[1].l - a[1].l).slice(0, 12).map(([k]) => ITEMS.get(k));
-  $("#app").innerHTML = topBar() + `<div class="card hero">
+  $("#app").innerHTML = backBar(T("Повторение")) + `<div class="card hero">
     <div class="kicker">${T("Пора вспомнить")}</div>
     <div class="hero-pct">${due.length}</div><div class="hero-meta-l">${due.length ? T("слов и фраз ждут повторения") : seen ? T("на сегодня всё повторено") : T("пока нечего повторять — пройдите первый урок")}</div>
     ${due.length ? `<button class="btn primary big" id="revGo">${T("Повторить {0}", batchOf(due.length))}</button>` : seen ? `<button class="btn big" id="revForce">${T("Дополнительная тренировка")}</button>` : ""}
@@ -907,6 +907,7 @@ function reviewView() {
     <div class="stats3"><div><b>${seen}</b>${T("в работе")}</div><div><b>${learnedCount("w") + learnedCount("p") + learnedCount("m")}</b>${T("закреплено")}</div><div><b>${Object.values(S.srs).filter(r => r.s >= 4).length}</b>${T("в долгой памяти")}</div></div></div>
     ${mine.length ? `<h3 class="sec">${T("Мои фразы")}</h3><div class="card wlist">${mine.map(it => `<div class="w-own">${wordRow(it)}<button class="w-del" data-drop="${esc(it.k)}" aria-label="${T("Убрать фразу: {0}", esc(it.ru))}">✕</button></div>`).join("")}</div>` : ""}
     ${hard.length ? `<h3 class="sec">${T("Трудные слова")}</h3><div class="card wlist">${hard.map(wordRow).join("")}</div>` : ""}`;
+  bindBack();
   const g = $("#revGo"); if (g) g.onclick = () => startReview(false);
   $$("[data-drop]").forEach(b => b.onclick = () => { if (confirm(T("Убрать фразу из повторения?"))) { dropPhrase(b.dataset.drop); reviewView(); } });
   const f = $("#revForce"); if (f) f.onclick = () => startReview(true);
@@ -919,7 +920,10 @@ function wordRow(it) {
     <span class="dots" title="${T("Сила запоминания")}">${[0, 1, 2, 3, 4].map(i => `<i class="${i < lvl ? "on" : ""}"></i>`).join("")}</span></button>`;
 }
 
-let dictQ = "", dictAll = false;
+let dictQ = "", dictAll = null;
+// внутренний экран: «Назад» видна и под пальцем, ведёт туда же, куда кнопка телефона
+const backBar = name => `<div class="bk"><button id="bkGo" aria-label="${T("Назад")}">${ICON("back")}</button><h1>${name}</h1></div>`;
+const bindBack = () => { $("#bkGo").onclick = () => go(INNER[S.tab] || "home"); };
 /* ========== «Нужна помощь»: доступна с первого дня, тема при этом может быть закрыта ========== */
 const SOS_SAY = SOS.say.map(ru => COURSE.flatMap(u => [...u.phrases, ...u.tips.flatMap(t => t.ex || [])]).find(s => s.split("|")[0] === ru)).filter(Boolean).map(VI);
 function sosView() {
@@ -934,9 +938,10 @@ function sosAhead() {
 }
 
 function dictView() {
+  if (dictAll === null) dictAll = !seenAll();   // своих слов ещё нет: сразу показываем весь курс
   const own = mineList(), units = own.length ? [{ title: T("Мои фразы"), words: [], phrases: own }, ...UNITS] : UNITS;
   const total = units.reduce((n, u) => n + [...u.words, ...u.phrases].filter(it => ITEMS.get(it.k) === it).length, 0);
-  $("#app").innerHTML = topBar() + `<div class="card"><input id="dq" class="type-in" placeholder="${T("Поиск: по-русски или по-вьетнамски")}" value="${esc(dictQ)}">
+  $("#app").innerHTML = backBar(T("Словарь")) + `<div class="card"><input id="dq" class="type-in" placeholder="${T("Поиск: по-русски или по-вьетнамски")}" value="${esc(dictQ)}">
     <div class="seg"><button data-f="0" class="${dictAll ? "" : "on"}">${T("Мои слова ({0})", seenAll())}</button><button data-f="1" class="${dictAll ? "on" : ""}">${T("Весь курс ({0})", total)}</button></div></div>
     <div id="dlist"></div>`;
   const draw = () => {
@@ -948,7 +953,7 @@ function dictView() {
     }).join("");
     $("#dlist").innerHTML = out || `<div class="card muted center">${dictAll || q ? T("Ничего не найдено") : T("Здесь появятся слова из пройденных уроков")}</div>`;
   };
-  draw();
+  draw(); bindBack();
   $("#dq").oninput = e => { dictQ = e.target.value; draw(); };
   $$(".seg button").forEach(b => b.onclick = () => { dictAll = b.dataset.f === "1"; dictView(); });
 }
@@ -959,9 +964,9 @@ function meView() {
     <div class="nums">
     <div class="stats3"><div><b>${S.xp}</b>${T("очков")}</div><div><b>${streakNow()}</b>${T("дней подряд")}</div><div><b>${UNITS.filter(u => unitDone(u) === u.lessons.length).length}</b>${T("тем пройдено")}</div></div>
     <div class="stats3"><div><b>${learnedCount("w")}</b>${T("слов выучено")}</div><div><b>${learnedCount("p")}</b>${T("фраз")}</div><div><b>${LESSONS.filter(l => isDone(l.id)).length}</b>${T("уроков")}</div></div></div>
-    ${ACC.mine()}
-    <button class="btn primary" id="bInst" data-install hidden>${T("Установить на телефон")}</button>
     <div class="card links"><button data-go="dict">${ICON("book")}<span>${T("Словарь")}</span>${ICON("next")}</button></div>
+    <button class="btn primary" id="bInst" data-install hidden>${T("Установить на телефон")}</button>
+    ${ACC.mine()}
     <details class="fold"><summary class="sec">${T("Настройки")}</summary><div class="card set">
     <label>${T("Имя")}<input id="sName" class="set-in" maxlength="20" autocomplete="off" value="${name}"></label>
     ${VIET ? "" : `<label>${T("Говор")}<select id="sReg">${[["n", T("Юг")], ["b", T("Север")]].map(([v, t]) => `<option value="${v}" ${REGION === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`}
@@ -978,7 +983,7 @@ function meView() {
     <button class="btn" id="bExp">${T("Сохранить копию прогресса")}</button>
     <label class="btn file">${T("Загрузить копию")}<input type="file" id="bImp" accept="application/json,.json" hidden></label>
     <button class="btn danger" id="bReset">${T("Сбросить весь прогресс")}</button>
-    <button class="btn danger" id="bDel">${T("Удалить профиль")}</button></div></details>
+    <button class="btn danger" id="bDel">${T("Удалить профиль")}</button>${ACC.wipe()}</div></details>
     <button class="btn" id="bOut">${T("Сменить профиль")}</button>
     <p class="muted center small">${T("Тем: {0} · слов: {1} · фраз: {2}", UNITS.length, ALL_WORDS.length, ALL_PHRASES.length)}</p>`;
   const hello = () => say(UNITS[0].phrases[0].ru);
