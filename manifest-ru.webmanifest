@@ -5,8 +5,8 @@
   "start_url": "./?my=ru",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0F1622",
-  "theme_color": "#0F1622",
+  "background_color": "#14100F",
+  "theme_color": "#14100F",
   "lang": "ru",
   "share_target": { "action": "./?share", "method": "POST", "enctype": "multipart/form-data", "params": { "files": [{ "name": "img", "accept": ["image/*"] }] } },
   "icons": [
