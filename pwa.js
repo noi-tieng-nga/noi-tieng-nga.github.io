@@ -3,10 +3,10 @@
   const ua = navigator.userAgent || "";
   const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const inApp = /Telegram|FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|VKClient|VK\/|VKApp|Threads|MAX\/|YaSearchBrowser|YaApp|Twitter|Snapchat|TikTok|musical_ly|OKApp|Viber|WhatsApp/i.test(ua) || !/Safari\//.test(ua);
+  const inApp = /Telegram|FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|VKClient|VK\/|VKApp|Threads|Barcelona|MAX\/|YaSearchBrowser|YaApp|Twitter|Snapchat|TikTok|musical_ly|OKApp|Viber|Zalo|WhatsApp/i.test(ua) || !/Safari\//.test(ua);
   const isChromeIOS = /CriOS/.test(ua);
   // окно внутри другого приложения (Telegram, Instagram…): поставить отсюда нельзя, и прогресс из него в Chrome не перейдёт
-  const isDroidApp = /Android/.test(ua) && (/; wv\)/.test(ua) || /Telegram|FBAN|FBAV|FB_IAB|Instagram|Line\/|VKClient|VKApp|Threads|MAX\/|Twitter|TikTok|musical_ly|OKApp|Viber|WhatsApp/i.test(ua));
+  const isDroidApp = /Android/.test(ua) && (/; wv\)/.test(ua) || /Telegram|FBAN|FBAV|FB_IAB|Instagram|Line\/|VKClient|VKApp|Threads|Barcelona|MAX\/|Twitter|TikTok|musical_ly|OKApp|Viber|Zalo|WhatsApp/i.test(ua));
   const isDroid = /Android/.test(ua);
   // эти браузеры на Android ставят только ярлык, а не приложение: ведём в Chrome
   const notChrome = isDroid && (!/Chrome\//.test(ua) || /YaBrowser|OPR\/|OPT\/|MiuiBrowser|HuaweiBrowser|HonorBrowser|VivoBrowser|HeyTapBrowser|UCBrowser|DuckDuckGo/.test(ua));

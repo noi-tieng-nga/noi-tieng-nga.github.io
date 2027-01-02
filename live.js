@@ -1,7 +1,7 @@
 /* Одна фраза переводчика: микрофон → пропуск у посредника → поток Soniox → текст и перевод.
    Звук идёт в Soniox напрямую. Пока связь открывается, он копится, поэтому говорить можно сразу после нажатия. */
 const LIVE = (() => {
-  const fail = NET.fail, QUIET = 12000, TAIL = 8000;   // молчит 12 секунд: останавливаемся сами; ответа нет 8 секунд после конца: берём, что есть
+  const fail = NET.fail, QUIET = 12000, PAUSE = 3000, NOISE = 6000, OPEN = 5000, TAIL = 5000, MOST = 15000;   // молчит 12 секунд: останавливаемся сами. OPEN: поток не открылся; TAIL: после конца речи ничего не движется; MOST: дольше после конца речи не ждём. PAUSE: сказал и замолчал, фраза кончилась сама; NOISE: вокруг шумно, но новых слов нет
 
   /* ---------- голос телефона на любом из трёх языков ---------- */
   const TAG = { ru: "ru-RU", vi: "vi-VN", en: "en-US" }, TTS = "speechSynthesis" in window;
@@ -24,6 +24,22 @@ const LIVE = (() => {
   const quiet = () => { if (TTS) speechSynthesis.cancel(); };
   const wake = () => { if (TTS) speechSynthesis.speak(new SpeechSynthesisUtterance("")); };   // iPhone разрешает голос только после нажатия: разрешаем заранее
 
+  /* ---------- что показывает кнопка микрофона: одинаково в переводчике, в комнате и у гостя ----------
+     Слово крупно, значок и цвет свои у каждого состояния. В переводчике телефон один на двоих, поэтому слова на двух языках */
+  const SAY = {
+    ru: { "": "Нажмите", open: "Подождите", wait: "Подождите", hear: "Говорите", say: "Слушайте", end: "Закончили? Нажмите", on: "Включаю микрофон…", tr: "Перевожу…", sec: "Осталось секунд: " },
+    vi: { "": "Bấm để nói", open: "Chờ một chút", wait: "Chờ một chút", hear: "Mời nói", say: "Mời nghe", end: "Nói xong thì bấm", on: "Đang bật micro…", tr: "Đang dịch…", sec: "Còn số giây: " },
+    en: { "": "Tap to speak", open: "Please wait", wait: "Please wait", hear: "Speak now", say: "Listen", end: "Finished? Tap", on: "Turning the microphone on…", tr: "Translating…", sec: "Seconds left: " },
+  };
+  const LOOK = { "": "mic", open: "glass", wait: "glass", hear: "stop", say: "sound" };
+  // state: "", open, hear, wait, say; langs: на каких языках писать; note: вместо слова, когда говорить нельзя
+  function show(m, p, state, langs, note) {
+    m.className = "tk-mic " + state; if (m.dataset.look !== LOOK[state]) { const i = m.querySelector(".ic"); if (i) i.outerHTML = ICON(LOOK[state]); m.dataset.look = LOOK[state]; }
+    p.className = "tk-say " + (note ? "off" : state); const html = note ? `<span>${note}</span>` : langs.map(l => `<span lang="${l}">${SAY[l][state]}</span>`).join(""); if (p.innerHTML !== html) p.innerHTML = html;
+  }
+  const hint = (l, state, sec) => state === "open" ? SAY[l].on : state === "wait" ? SAY[l].tr : state === "hear" ? sec <= 10 ? SAY[l].sec + sec : SAY[l].end : "";   // мелко рядом с кнопкой, пока идёт запись
+  const buzz = ms => { try { navigator.vibrate(ms); } catch (e) {} };   // на iPhone вибрации для сайтов нет
+
   /* ---------- волна вокруг микрофона: дышит в тишине, растёт от голоса ---------- */
   const calm = matchMedia("(prefers-reduced-motion: reduce)"); let wv = null;   // кто просил меньше движения, видит простой круг из style.css
   function wave(m, x) {
@@ -31,7 +47,7 @@ const LIVE = (() => {
     if (!wv || wv.m !== m) {
       const c = document.createElement("canvas"), k = Math.min(3, devicePixelRatio || 1), css = getComputedStyle(m), old = wv; if (old) old.c.remove();
       c.className = "tk-wave"; c.width = c.height = 104 * k; c.setAttribute("aria-hidden", "true"); m.prepend(c);
-      wv = { m, c, g: c.getContext("2d"), k, v: old ? old.v : 0, s: old ? old.s : 0, t: performance.now(), bad: css.getPropertyValue("--bad-c"), line: css.getPropertyValue("--accent-c") };
+      wv = { m, c, g: c.getContext("2d"), k, v: old ? old.v : 0, s: old ? old.s : 0, t: performance.now(), hue: css.getPropertyValue("--ok-c"), line: css.getPropertyValue("--accent-c") };
       if (!old) requestAnimationFrame(paint);
     }
     wv.to = Math.pow(x, .7); wv.came = performance.now();
@@ -44,12 +60,18 @@ const LIVE = (() => {
     for (let i = 2; i >= 0; i--) {
       const base = 33 + o.s * (2.5 + i * .8 + .8 * Math.sin(t * 1.7 - i)) + o.v * (2.5 + i * 2.2), wob = .5 + o.v * 2.8; g.beginPath();
       for (let j = 0; j <= 72; j++) { const a = j * Math.PI / 36, r = Math.min(48, base + wob * (Math.sin(a * 2 + t * (1.9 + i * .5) + i * 2) + .7 * Math.sin(a * 3 - t * (2.6 - i * .4) + i) + .15 * Math.sin(a * 5 + t * 3.1)) / 1.5); g[j ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r); }
-      g.closePath(); g.fillStyle = `rgba(${o.bad}, ${(o.s * [.42, .26, .15][i]).toFixed(3)})`; g.fill();
+      g.closePath(); g.fillStyle = `rgba(${o.hue}, ${(o.s * [.42, .26, .15][i]).toFixed(3)})`; g.fill();
       if (i === 2) { g.strokeStyle = `rgba(${o.line}, ${(o.s * (.18 + o.v * .5)).toFixed(3)})`; g.lineWidth = 1; g.stroke(); }
     }
     g.globalCompositeOperation = "destination-out"; g.beginPath(); g.arc(0, 0, 33.5, 0, 7); g.fillStyle = "#000"; g.fill(); g.globalCompositeOperation = "source-over";
     requestAnimationFrame(paint);
   }
+
+  /* Сколько занял каждый шаг, последние 60 фраз. Только на этом телефоне, без слов и перевода. Смотреть: «Моё» → «Скорость перевода» */
+  const MS = "r1_ms", times = () => { try { const x = JSON.parse(localStorage.getItem(MS)); return Array.isArray(x) ? x : []; } catch (e) { return []; } };
+  const note = x => { try { localStorage.setItem(MS, JSON.stringify([...times(), x].slice(-60))); } catch (e) {} };
+  // микрофон на этом телефоне уже включался: пропуск просим сразу, не дожидаясь его. В первый раз человек читает вопрос телефона, и минуты шли бы зря
+  const MIC = "r1_mic", knows = () => { try { return localStorage.getItem(MIC) === "1"; } catch (e) { return false; } }, learnt = ok => { try { ok ? localStorage.setItem(MIC, "1") : localStorage.removeItem(MIC); } catch (e) {} };
 
   async function mic(ac, onFrame) {
     let stream, node, src;
@@ -93,17 +115,21 @@ const LIVE = (() => {
      on(что, данные): text, loud, sec (осталось секунд), wait (микрофон закрыт), left (остаток у посредника).
      Возвращает { stop, cancel, done }. done: { from, tl, text, to, sound } или ошибка с kind, а если звук есть, то и с sound. */
   function start(o) {
-    const R = reader(o.a, o.b, o.force, o.ad), frames = o.sound ? o.sound.frames : o.feed ? o.feed.frames : [], on = o.on || (() => {});
-    const give = o.pass || { get: () => NET.call("POST", "/api/pass", o.feed ? { sec: 30 } : undefined), done: id => NET.call("POST", "/api/pass/done", { id }) };
+    let R = reader(o.a, o.b, o.force, o.ad); const frames = o.sound ? o.sound.frames : o.feed ? o.feed.frames : [], on = o.on || (() => {});
+    const give = o.pass || { get: () => NET.call("POST", "/api/pass", o.feed ? { sec: 30 } : undefined), done: (id, why) => NET.call("POST", "/api/pass/done", { id, why }) };   // why: что сорвалось, без слов разговора
     let rate = (o.sound || o.feed || { rate: 16000 }).rate, m, ws, pass, ready = false, sent = 0, closed = !!o.sound, eos = false, over = false, stopping = false, heard = Date.now(), last = "", settle;
-    const timers = [], later = (f, ms) => timers.push(setTimeout(f, ms));
+    const t0 = Date.now(), ms = {}, lap = k => { if (!(k in ms)) ms[k] = Date.now() - t0; }; let timers = [], redo = false, moved = t0, shut = 0, buf = 0;   // redo: одну попытку сами уже повторили; moved: когда последний раз что-то двигалось; shut: человек договорил
+    const later = (f, ms) => timers.push(setTimeout(f, ms));
     const result = new Promise((ok, no) => settle = { ok, no });
     const end = kind => {
-      if (over) return; over = true;
+      if (over) return;
+      if ((kind === "net" || kind === "busy") && pass && !redo && !(eos && kind === "net" && R.get().to)) return again();
+      over = true;
       timers.forEach(clearTimeout); clearInterval(tick); if (m) m.off();
       if (ws) { ws.onmessage = ws.onclose = ws.onerror = null; try { ws.close(); } catch (e) {} }
-      if (pass) give.done(pass.id).then(x => x && on("left", x), () => {});   // не сообщили: посредник спишет весь пропуск
       const r = R.get(), sound = frames.length ? { frames, rate } : null;
+      if (kind !== "off") note({ at: t0, ...ms, end: shut ? Date.now() - shut : 0, ...(redo ? { redo: 1 } : {}), ...(o.sound ? { old: 1 } : {}), why: kind || (r.text && r.to ? "" : "empty") });
+      if (pass) give.done(pass.id, kind || (r.text && r.to ? undefined : "empty")).then(x => x && on("left", x), () => {});   // не сообщили: посредник спишет весь пропуск
       // связь пропала в самом конце, а перевод уже пришёл: отдаём его
       if (r.text && r.to && (!kind || (eos && kind === "net"))) return settle.ok({ ...r, sound, parts: R.parts() });
       settle.no(Object.assign(fail(kind || "empty"), { sound }));
@@ -111,34 +137,61 @@ const LIVE = (() => {
     const pump = () => {
       if (!ready || over) return;
       while (sent < frames.length) ws.send(frames[sent++]);
-      if (closed && !eos) { eos = true; ws.send(""); later(() => end("net"), TAIL); }   // пустая строка: конец речи
+      if (closed && !eos) { eos = true; moved = Date.now(); ws.send(""); }   // пустая строка: конец речи
     };
-    const stop = async () => { if (stopping || over || o.sound) return; stopping = true; on("wait"); if (m) await m.stop(); closed = true; pump(); };
+    const stop = async () => { if (stopping || over || o.sound) return; stopping = true; shut = Date.now(); on("wait"); if (m) await m.stop(); closed = true; pump(); };
+    if (o.sound) shut = t0;
+    // Пропуск. Не ответили за 4 секунды или связь моргнула: просим ещё раз, берём тот, что пришёл первым, лишний сразу возвращаем
+    const take = () => new Promise((ok, no) => {
+      let n = 0, live = 0, got = false; const lost = setTimeout(() => { if (!got) { got = true; no(fail("net")); } }, 12000);
+      const ask = () => {
+        if (got || over || n > 1) return; n++; live++;
+        give.get().then(p => { live--; if (got || over) return give.done(p.id).catch(() => {}); got = true; clearTimeout(lost); pass = p; p.got = moved = Date.now(); lap("pass"); ok(); },
+          e => { live--; if (got) return; if (e.kind === "net" && n < 2) return setTimeout(ask, 700); if (!live) { got = true; clearTimeout(lost); no(e); } });
+      };
+      ask(); if (!o.pass) setTimeout(ask, 4000);
+    });
+    // Поток оборвался или молчит. Запись цела, микрофон не закрываем: берём новый пропуск и отправляем всё с начала
+    const again = () => {
+      redo = true; timers.forEach(clearTimeout); timers = []; const id = pass.id; pass = null; ready = eos = false; sent = 0; buf = 0; paused = 0; last = ""; heard = moved = Date.now(); R = reader(o.a, o.b, o.force, o.ad);
+      if (ws) { ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null; try { ws.close(); } catch (e) {} }
+      give.done(id, "again").catch(() => {});
+      setTimeout(() => { if (!over) take().then(() => { if (!over) connect(); }).catch(e => end(e.kind || "busy")); }, 300);
+    };
+    // человек сказал и замолчал: второе нажатие не нужно. Голос узнаём по громкости: тише трети самого громкого места это уже фон
+    let peak = 0, loudAt = Date.now(); const level = x => { peak = Math.max(peak * .995, x); if (x > Math.max(.008, peak * .33)) loudAt = Date.now(); };
+    const said = () => { const ms = Date.now() - heard; return !o.feed && !!last && ((paused && ms > 1000 && Date.now() - loudAt > 1000) || (paused && ms > 2200) || (ms > PAUSE && Date.now() - loudAt > PAUSE / 2) || ms > NOISE); };
+    let paused = 0, voice = 0;   // paused: Soniox отметил конец фразы
     const tick = setInterval(() => {
+      const now = Date.now(), b = ws ? ws.bufferedAmount || 0 : 0; if (b < buf) moved = now; buf = b;
+      if (eos && now - moved > TAIL) return end("net");
+      if (ready && !eos && b > rate * 8 && now - moved > TAIL) return end("net");   // говорит, а звук четыре секунды никуда не уходит
+      if (shut && now - shut > MOST && now - moved > 2000) { redo = true; return end("net"); }
+      if (!stopping && !o.sound && m && said()) { buzz(20); stop(); }
       if (!stopping && !o.sound && (o.feed ? ready : m) && Date.now() - heard > (o.feed ? 3500 : QUIET)) stop();
       if (ready && !stopping) on("sec", Math.max(0, Math.round(pass.sec - 2 - (Date.now() - pass.at) / 1000)));
-    }, 500);
+    }, 250);
     // Soniox отметил конец фразы. Но бывает пауза внутри неё («Дорого! А за сто?»): ждём, пока и микрофон стихнет. В шуме он не стихает: тогда хватит полутора секунд без новых слов
-    let paused = 0, voice = 0;
     const calm = () => { if (paused && (Date.now() - voice > 800 || Date.now() - paused > 1500)) stop(); };
     const connect = () => {
       ws = new WebSocket(pass.url, ["soniox-api-key", pass.key]); ws.binaryType = "arraybuffer";
-      later(() => { if (!ready) end("net"); }, 10000);
+      later(() => { if (!ready) end("net"); }, OPEN);
       ws.onopen = () => {
         if (over) return;
         const hints = o.force ? [o.force] : [o.a, o.b], ad = [o.a, o.b].includes("vi") ? WHO.hint(o.ad) : null;
         ws.send(JSON.stringify({
           model: pass.model, audio_format: "pcm_s16le", sample_rate: rate, num_channels: 1, language_hints: hints, language_hints_strict: true, enable_language_identification: true,
           translation: o.force ? { type: "one_way", target_language: o.force === o.a ? o.b : o.a } : { type: "two_way", language_a: o.a, language_b: o.b },
-          ...(o.feed ? { enable_endpoint_detection: true, max_endpoint_delay_ms: 1500 } : {}),
+          ...(o.sound ? {} : { enable_endpoint_detection: true, max_endpoint_delay_ms: 1500 }),
           ...(o.feed || ad ? { context: { general: [{ key: "topic", value: "live conversation of two people" }, ...(ad ? ad.general : [])], ...(ad ? { translation_terms: ad.translation_terms } : {}), ...(o.feed && o.feed.past.length ? { text: "Previous lines:\n" + o.feed.past.map(x => x.text.slice(0, 200)).join("\n") } : {}) } } : {}),
         }));
-        ready = true; pass.at = heard = Date.now(); later(stop, (pass.sec - 2) * 1000); pump();
+        ready = true; lap("open"); pass.at = heard = moved = Date.now(); later(stop, (pass.sec - 2) * 1000); pump();
       };
       ws.onmessage = e => {
         let j; try { j = JSON.parse(e.data); } catch (x) { return; }
+        moved = Date.now();
         if (j.error_code || j.error_type) return end("busy");
-        if (j.tokens) { R.add(j.tokens); const r = R.get(); if (r.text !== last) { last = r.text; heard = Date.now(); } on("text", r); if (o.feed && r.text && j.tokens.length) { paused = j.tokens.at(-1).text === "<end>" ? Date.now() : 0; calm(); } }
+        if (j.tokens) { R.add(j.tokens); const r = R.get(); if (r.text !== last) { last = r.text; heard = Date.now(); lap("text"); } on("text", r); if (r.text && j.tokens.length) { paused = j.tokens.at(-1).text === "<end>" ? Date.now() : 0; if (o.feed) calm(); } }
         if (j.finished) end();
       };
       ws.onerror = ws.onclose = () => end("net");
@@ -146,17 +199,18 @@ const LIVE = (() => {
     // звук создаётся прямо в нажатии, иначе iPhone его не включит
     let ac; if (!o.sound && !o.feed) try { ac = new AudioContext({ sampleRate: 16000 }); } catch (e) { try { ac = new AudioContext(); } catch (x) {} }
     (async () => {
+      const early = !o.sound && !o.feed && knows() ? take() : null; if (early) early.catch(() => {});   // микрофон и пропуск одновременно. Отказ микрофона важнее: он скажет сам
       if (!o.sound && !o.feed) {
         if (!ac || !ac.audioWorklet || !navigator.mediaDevices) throw fail("nomic");
-        const got = await mic(ac, (pcm, loud) => { frames.push(pcm); on("loud", loud); pump(); });
-        if (over) return got.off();
-        m = got; rate = m.rate; heard = Date.now(); on("go");
+        const got = await mic(ac, (pcm, loud) => { frames.push(pcm); level(loud); on("loud", loud); pump(); });
+        if (over) return got.off(); learnt(true); lap("mic");
+        m = got; rate = m.rate; heard = loudAt = Date.now(); if (!stopping) buzz(40); on("go");
         if (stopping) { await m.stop(); closed = true; }   // отпустили раньше, чем включился микрофон
       }
-      const p = await give.get();
-      if (over) return give.done(p.id).catch(() => {});
-      pass = p; connect();
-    })().catch(e => end(e.kind || "busy"));
+      await (early || take()); if (over) return;
+      if (Date.now() - pass.got > 30000) { give.done(pass.id).catch(() => {}); pass = null; await take(); if (over) return; }   // долго отвечали на вопрос про микрофон: пропуск живёт минуту
+      connect();
+    })().catch(e => { if (e.kind === "denied") learnt(false); end(e.kind || "busy"); });
     return { stop, cancel: () => end("off"), done: result, get open() { return !stopping && !over; }, get words() { return !!last; }, push(pcm, hot) { if (!stopping && !over) { frames.push(pcm); if (hot) voice = Date.now(); pump(); calm(); } } };
   }
 
@@ -237,5 +291,5 @@ const LIVE = (() => {
     })().catch(e => end(e.kind ? e : fail("nomic")));
     return { stop, cancel: () => { if (tts) quiet(); end(fail("off")); }, done, chat: true };
   }
-  return { start, chat, reader, say, mute, quiet, wake, wave };
+  return { start, chat, times, reader, say, mute, quiet, wake, wave, show, hint, buzz };
 })();

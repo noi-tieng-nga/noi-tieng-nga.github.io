@@ -978,6 +978,7 @@ function meView() {
     <button class="btn" id="sTest">${ICON("sound")} ${T("Проверить голос")}</button>
     ${toggle("auto", T("Автоозвучка слов"))}${toggle("sound", T("Звуки кнопок и ответов"))}${SR ? toggle("speakEx", T("Задания на произношение (микрофон)")) : ""}${toggle("unlockAll", T("Открыть все уроки"))}
     </div></details>
+    ${speedView()}
     <details class="fold"><summary class="sec">${T("Прогресс")}</summary><div class="card set">
     <p class="muted">${T("Чтобы не потерять прогресс или перейти на другой телефон, сохраните копию, а там загрузите её.")}</p>
     <button class="btn" id="bExp">${T("Сохранить копию прогресса")}</button>
@@ -1105,6 +1106,14 @@ function logout() { TALK.leave(); TALK.drop(); lsDel(ME_KEY); S = fresh(); showL
 
 const toggle = (k, label) => `<label class="tg"><span>${label}</span><input type="checkbox" data-k="${k}" ${S[k] ? "checked" : ""}><i></i></label>`;
 
+// Сколько ждали переводчик на этом телефоне: обычный случай (середина) и самый долгий. Слов здесь нет, наружу не уходит
+function speedView() {
+  const all = LIVE.times().filter(x => !x.old); if (!all.length) return "";
+  const row = (name, k) => { const v = all.map(x => x[k]).filter(x => x > 0).sort((a, b) => a - b); return v.length ? `<p>${name}: <b>${T("{0} с", (v[v.length >> 1] / 1000).toFixed(1))}</b> <span class="muted small">${T("самое долгое {0} с", (v.at(-1) / 1000).toFixed(1))}</span></p>` : ""; };
+  return `<details class="fold" id="speed"><summary class="sec">${T("Скорость перевода")}</summary><div class="card set">
+    ${row(T("Микрофон включился"), "mic")}${row(T("Связь с переводчиком"), "open")}${row(T("Первые слова на экране"), "text")}${row(T("Перевод после конца речи"), "end")}
+    <p class="muted small">${T("Фраз: {0} · повторили сами: {1} · не вышло: {2}", all.length, all.filter(x => x.redo).length, all.filter(x => x.why && x.why !== "empty").length)}</p></div></details>`;
+}
 function modal(html) {
   const m = $("#modal"); $("#mBody").innerHTML = html; m.hidden = false; $("#mBody").scrollTop = 0;
 }

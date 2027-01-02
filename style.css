@@ -701,22 +701,28 @@ details .btn { margin-top: 12px; }
 .tk .acc { margin-top: 18px; } .acc h2 { margin: 0 0 6px; } .acc .btn { margin-top: 10px; } #accG { margin-top: 10px; min-height: 44px; color-scheme: light; } #accSay:empty { display: none; } #accSay { font-weight: 600; }
 
 /* ---------- переводчик ---------- */
-.tk { padding-bottom: 103px; } #tkEnd { scroll-margin-bottom: calc(169px + env(safe-area-inset-bottom)); } .tk .seg { margin-bottom: 12px; }
+.tk { padding-bottom: 131px; } #tkEnd { scroll-margin-bottom: calc(197px + env(safe-area-inset-bottom)); } .tk .seg { margin-bottom: 12px; }
 .tk-i { max-width: 92%; padding: 14px 16px 6px; margin: 0 auto 10px 0; border-radius: 22px 22px 22px 8px; background: var(--surface); overflow-wrap: anywhere; }
 .tk-i.me { margin: 0 0 10px auto; border-radius: 22px 22px 8px 22px; background: var(--me); } .tk-i.live { padding-bottom: 14px; }
 .tk-i .ph-src small { font-size: 13px; } .tk-i .ph-src i { font-style: normal; font-size: 12px; font-weight: 700; margin-right: 8px; } .tk-i .ph-to { font-size: 21px; }
 .tk-b { display: flex; flex-wrap: wrap; gap: 0 18px; } .tk .card .btn { margin-top: 12px; text-decoration: none; }
 .tk-big { margin: 24px 0; font-size: clamp(34px, 11vw, 60px); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 /* нижняя полоса в одну строку: слева подсказка и минуты, в середине микрофон, справа код. Невысокая, чтобы место осталось разговору */
-.tk-bar { position: fixed; left: 0; right: 0; bottom: calc(73px + env(safe-area-inset-bottom)); z-index: 9; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; max-width: 560px; margin: 0 auto; padding: 7px 16px 15px; background: linear-gradient(transparent, var(--bg) 9px); pointer-events: none; }
+.tk-bar { position: fixed; left: 0; right: 0; bottom: calc(73px + env(safe-area-inset-bottom)); z-index: 9; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4px 12px; max-width: 560px; margin: 0 auto; padding: 7px 16px 13px; background: linear-gradient(transparent, var(--bg) 9px); pointer-events: none; }
 .tk-bar p { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.25; } .tk-bar small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.25; color: var(--text-2); }
 .tk-mic { pointer-events: auto; display: grid; place-items: center; width: 68px; height: 68px; border-radius: 50%; background: var(--accent); color: var(--on); position: relative; transition: background-color .16s; }
 .tk-wave { position: absolute; left: 50%; top: 50%; width: 104px; height: 104px; margin: -52px 0 0 -52px; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { .tk-mic.hear { box-shadow: 0 0 0 calc(var(--loud, 0) * 14px) rgba(var(--bad-c), .3); transition: box-shadow .1s; } }
-.tk-mic .ic { width: 32px; height: 32px; margin: 0; } .tk-mic.hear { background: var(--bad); color: var(--on); } .tk-mic.open, .tk-mic.wait { opacity: .6; } .tk-mic.say { background: var(--inset); color: var(--accent); box-shadow: none; } .tk-fl { margin-bottom: 12px; } .tk-call.off { color: var(--text-2); }
+@media (prefers-reduced-motion: reduce) { .tk-mic.hear { box-shadow: 0 0 0 calc(var(--loud, 0) * 14px) rgba(var(--ok-c), .3); transition: box-shadow .1s; } }
+.tk-mic .ic { width: 32px; height: 32px; margin: 0; } .tk-mic.hear { background: var(--ok); } .tk-mic.open, .tk-mic.wait { background: var(--gold); } .tk-mic.say { background: var(--inset); color: var(--accent); box-shadow: inset 0 0 0 2px var(--border-2); }
+/* что сейчас делать: слово во всю ширину, в переводчике на двух языках */
+.tk-bar .tk-say { grid-column: 1 / -1; display: flex; justify-content: center; align-items: baseline; gap: 0 18px; min-height: 26px; font-size: 20px; line-height: 26px; font-weight: 700; white-space: nowrap; }
+.tk-say.hear { color: var(--ok); } .tk-say.open, .tk-say.wait { color: var(--gold); } .tk-bar .tk-say.off { font-size: 16px; color: var(--text-2); } .tk-how2 { text-align: right; } .tk-bar #tkHow, .tk-bar #gHow, .tk-bar .tk-how2 { overflow-wrap: break-word; }
+/* микрофон слушает: зелёный край у всего экрана, его видно и через стол */
+body:has(.tk-mic.hear)::after { content: ""; position: fixed; inset: 0; z-index: 40; border: 5px solid var(--ok); box-shadow: inset 0 0 22px rgba(var(--ok-c), .45); pointer-events: none; }
+ .tk-fl { margin-bottom: 12px; } .tk-call.off { color: var(--text-2); }
 
 /* к кому обращаемся (who.js): плашка слева от микрофона и окно выбора */
-.tk-st { min-width: 0; } .tk-st.ad p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .tk-bar .tk-st.ad small { padding-left: 2px; white-space: nowrap; font-size: 12px; }
+.tk-st { min-width: 0; } .tk-st p:empty { display: none; } .tk-bar .tk-st.ad small { padding-left: 2px; white-space: nowrap; font-size: 12px; }
 .tk-ad { pointer-events: auto; position: relative; display: block; width: 100%; max-width: 150px; min-height: 48px; padding: 5px 24px 5px 14px; border-radius: 16px; background: var(--surface); color: var(--text); text-align: left; line-height: 1.2; } .tk-ad span, .tk-ad b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tk-ad span { font-size: 12px; color: var(--text-2); } .tk-ad b { font-size: 16px; }
 .tk-ad::after { content: ""; position: absolute; right: 11px; top: 50%; width: 7px; height: 7px; margin-top: -6px; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg); } .tk-ad.ask { box-shadow: inset 0 0 0 2px var(--accent); } .tk-ad.ask b { color: var(--link); }
 .ad-why { margin: 4px 0 14px; } .ad-g { display: grid; grid-template-columns: minmax(0, 1fr) 29% 29%; gap: 8px; align-items: center; } .ad-g > b { text-align: center; font-size: 14px; color: var(--text-2); } .ad-g > span { font-size: 16px; font-weight: 600; line-height: 1.2; }
@@ -736,7 +742,7 @@ details .btn { margin-top: 12px; }
 .tk-rm { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; padding-right: 8px; border-radius: 22px; background: var(--surface); } .tk-rm > button:first-child { flex: 1; min-width: 0; min-height: 68px; padding: 12px 6px 12px 16px; text-align: left; color: var(--text); }
 .tk-rm b, .tk-rm small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tk-rm b { font-size: 17px; } .tk-rm small { margin-top: 2px; font-size: 15px; color: var(--text-2); }
 .tk-in { width: 100%; height: 52px; margin: 14px 0; padding: 0 18px; border: 1px solid var(--border-2); border-radius: 16px; background: var(--inset); color: var(--text); font: inherit; font-size: 17px; } .tk-in:focus { border-color: var(--accent); outline: none; } .tk-mn { display: grid; gap: 10px; margin-top: 26px; }
-body:has(.tk-bar) #toast { bottom: calc(232px + env(safe-area-inset-bottom)); }   /* не закрывать микрофон и строку «Написать» */
+body:has(.tk-bar) #toast { bottom: calc(260px + env(safe-area-inset-bottom)); }   /* не закрывать микрофон и строку «Написать» */
 /* перевод прямо на снимке */
 .ph-pic { overflow: hidden; border-radius: 18px; margin-bottom: 12px; } .ph-in { position: relative; } .ph-pic.zoom { overflow: auto; max-height: 72vh; overscroll-behavior: contain; } .zoom .ph-in { width: 250%; } .ph-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; } .ph-two .btn { margin: 0; } .ph-pic .ph-img { height: auto; max-height: none; margin: 0; border-radius: 0; }
 .ph-t { position: absolute; display: flex; align-items: center; padding: 0 3px; border-radius: 4px; overflow: hidden; font-weight: 600; line-height: 1.12; text-align: left; overflow-wrap: anywhere; white-space: pre-line; animation: ph-t .2s ease-out; } .tk-big.many { font-size: 22px; white-space: pre-line; } .ph-ml { white-space: pre-line; } .ph-t.no { height: 24px; padding: 0; justify-content: center; border-radius: 12px; background: var(--accent); color: var(--on); font-size: 13px; font-weight: 700; box-shadow: 0 0 0 2px rgba(255, 255, 255, .85); overflow: visible; } .ph-t.no::after { content: ""; position: absolute; inset: -8px; } #phList { counter-reset: ph; } #phList .ph-l { counter-increment: ph; } #phList.ph-num .ph-src::before { content: counter(ph); display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin-right: 8px; border-radius: 11px; background: var(--accent); color: var(--on); font-size: 13px; font-weight: 700; } @keyframes ph-t { from { opacity: 0; } }
@@ -746,13 +752,13 @@ body:has(.tk-bar) #toast { bottom: calc(232px + env(safe-area-inset-bottom)); } 
 .tk-qr { text-align: center; scroll-margin-top: 134px; } .tk-qr .qr { width: min(100%, 300px); height: auto; border-radius: 12px; margin-bottom: 12px; }
 .tk-call { pointer-events: auto; justify-self: end; display: grid; justify-items: center; align-content: center; gap: 1px; min-width: 60px; min-height: 56px; color: var(--link); font-size: 13px; font-weight: 600; } .tk-call .ic { width: 26px; height: 26px; margin: 0; }
 .tk-mic:disabled:not(.wait) { opacity: .35; } .g-now { color: var(--text-2); font-weight: 600; margin: 6px 0 14px; }
-.guest .tk-bar { bottom: env(safe-area-inset-bottom); } .guest .tk { padding-bottom: 60px; } .guest #tkEnd { scroll-margin-bottom: 100px; }
+.guest .tk-bar { bottom: env(safe-area-inset-bottom); } .guest .tk { padding-bottom: 88px; } .guest #tkEnd { scroll-margin-bottom: 128px; }
 /* строка «Написать» в комнате: стоит под микрофоном, при наборе поднимается над клавиатурой, а микрофон прячется */
 .tk-w { position: fixed; left: 0; right: 0; bottom: calc(73px + env(safe-area-inset-bottom)); z-index: 10; display: flex; gap: 8px; max-width: 560px; margin: 0 auto; padding: 8px 16px 10px; background: var(--bg); } .tk-w[hidden] { display: none; }
 .tk-w input { flex: 1; min-width: 0; height: 48px; padding: 0 18px; border: 1px solid var(--border-2); border-radius: 24px; background: var(--inset); color: var(--text); font: inherit; font-size: 17px; } .tk-w input:focus { border-color: var(--accent); outline: none; }
 .tk-w button { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--accent); color: var(--on); } .tk-w button .ic { width: 24px; height: 24px; margin: 0; }
 .guest .tk-w { bottom: env(safe-area-inset-bottom); } .pen .tk-bar { bottom: calc(139px + env(safe-area-inset-bottom)); } .guest.pen .tk-bar { bottom: calc(66px + env(safe-area-inset-bottom)); }
-.pen .tk { padding-bottom: 169px; } .pen #tkEnd { scroll-margin-bottom: calc(235px + env(safe-area-inset-bottom)); } .guest.pen .tk { padding-bottom: 126px; } .guest.pen #tkEnd { scroll-margin-bottom: 166px; }
+.pen .tk { padding-bottom: 197px; } .pen #tkEnd { scroll-margin-bottom: calc(263px + env(safe-area-inset-bottom)); } .guest.pen .tk { padding-bottom: 154px; } .guest.pen #tkEnd { scroll-margin-bottom: 194px; }
 .tk-w { flex-wrap: wrap; } #tkEd { display: flex; flex-basis: 100%; align-items: center; gap: 4px; } #tkEd b { flex: 1; font-size: 15px; }
 .tk-w #tkEd button { display: block; width: auto; min-height: 44px; height: auto; padding: 0 12px; border-radius: 12px; background: none; color: var(--link); font-size: 15px; font-weight: 600; } .tk-w #tkEd #tkDel { color: var(--bad); }
 .editing .tk-bar, .typing .tk-bar, .typing #tabs { display: none; } .typing .tk-w { bottom: var(--kb, 0px); } .pen.typing .tk { padding-bottom: calc(var(--kb, 0px) + 90px); } .pen.typing #tkEnd { scroll-margin-bottom: calc(var(--kb, 0px) + 78px); } .pen.editing.typing #tkEnd { scroll-margin-bottom: calc(var(--kb, 0px) + 130px); }

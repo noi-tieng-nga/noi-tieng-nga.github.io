@@ -1,6 +1,6 @@
 // Офлайн-кэш курса. При изменении файлов курса увеличьте версию.
-const CACHE = "rus-v32";
-const FILES = ["./", "index.html", "style.css", "text.js", "icons.js", "art.js", "character.js", "soft.js", "voice.js", "course.js", "numbers.js", "stories.js", "vi-course.js", "vi-numbers.js", "vi-stories.js", "lang.js", "vox.js", "sfx.js", "facts.js", "joy.js", "pal.js", "act.js", "photo.js", "net.js", "account.js", "mic.js", "who.js", "live.js", "qr.js", "room.js", "talk.js", "app.js", "pwa.js", "icons/a-48.png", "icons/a-192.png", "icons/a-512.png", "icons/a-mask-512.png", "icons/a-apple-180.png", "manifest.webmanifest", "manifest-ru.webmanifest"];
+const CACHE = "rus-v35";
+const FILES = ["./", "index.html", "style.css", "text.js", "icons.js", "art.js", "character.js", "soft.js", "voice.js", "course.js", "numbers.js", "stories.js", "vi-course.js", "vi-numbers.js", "vi-stories.js", "lang.js", "vox.js", "sfx.js", "facts.js", "joy.js", "pal.js", "act.js", "photo.js", "net.js", "account.js", "mic.js", "who.js", "live.js", "qr.js", "room.js", "talk.js", "app.js", "pwa.js", "room.html", "guest.js", "icons/a-48.png", "icons/a-192.png", "icons/a-512.png", "icons/a-mask-512.png", "icons/a-apple-180.png", "manifest.webmanifest", "manifest-ru.webmanifest"];
 
 // Картинки меняются редко, поэтому лежат отдельно и при обновлении приложения заново не качаются. Поменяли картинку — увеличьте версию.
 const ART = "rus-img-3";
@@ -17,8 +17,10 @@ self.addEventListener("activate", e => {
 });
 // Chrome иногда держит новую версию «в ожидании», хотя skipWaiting уже был: страница просит ещё раз
 self.addEventListener("message", e => { if (e.data === "swap") self.skipWaiting(); });
-// Сначала сеть (чтобы обновления приходили сразу). Если сеть молчит дольше 4 секунд
-// или её нет — отдаём из кэша, чтобы приложение не «висело» при плохом интернете.
+// Файлы приложения сразу из памяти телефона: открывается мгновенно при любой связи, и все файлы одной версии.
+// Новая версия ставится целиком в фоне (Chrome и Safari сами сверяют sw.js при открытии), потом страница перезагружается (app.js, swap).
+// Остальное сначала из сети; молчит дольше 4 секунд или её нет: из памяти.
+const OWN = new Set(FILES.map(u => new URL(u, self.registration.scope).pathname));
 self.addEventListener("fetch", e => {
   const req = e.request;
   // «Поделиться» снимком из галереи или мессенджера: кладём его в кэш и открываем приложение, дальше photo.js
@@ -29,6 +31,7 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
   if (/\/assets\/characters\/[^/]+\.webp$/.test(new URL(req.url).pathname)) return e.respondWith(caches.match(req, { ignoreSearch: true }).then(r => r || fetch(req)));
   if (/\/assets\/audio\/.+\.mp3$/.test(new URL(req.url).pathname)) return e.respondWith(caches.open(VOICE).then(c => c.match(req, { ignoreSearch: true }).then(r => r || fetch(req).then(n => { if (n.ok) c.put(req, n.clone()); return n; }))));
+  if (OWN.has(new URL(req.url).pathname)) return e.respondWith(caches.open(CACHE).then(c => c.match(req, { ignoreSearch: true })).then(r => r || fetch(req, { cache: "no-cache" })));
   e.respondWith(new Promise(resolve => {
     let done = false;
     const fromCache = () => caches.match(req, { ignoreSearch: true });

@@ -14,6 +14,7 @@ const ICON = (() => {
     bulb: '<path d="M9 17.500h6M10 20.500h4M8.500 14.500a6 6 0 1 1 7 0c-.6.500-1 1.200-1 2h-5c0-.8-.4-1.500-1-2z"/>',
     warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.500M12 17.200h.01"/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/>',
+    glass: '<path d="M7 3h10M7 21h10"/><path d="M8 3v3.500c0 2.500 4 3.500 4 5.500s-4 3-4 5.500V21M16 3v3.500c0 2.500-4 3.500-4 5.500s4 3 4 5.500V21"/>',
     stop: '<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>',
     keyboard: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>',
     faces: '<rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M6 12h12"/><path d="M10 7.5h4M10 16.500h4"/>',
