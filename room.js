@@ -102,12 +102,15 @@ const ROOM = (() => {
   const before = (list, my, id) => { const at = id ? list.findIndex(x => String(x.id) === id) : -1; return (at < 0 ? list : list.slice(0, at)).slice(-8).map(x => ({ me: x.from === my ? 1 : 0, text: String(x.text).slice(0, 200) })); };
 
   /* Оригинал под переводом: в ленте виден перевод, исходные слова раскрываются кнопкой. Что открыто, помним до закрытия страницы */
-  const opened = new Set();
+  const opened = new Set(), esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const orig = (x, html) => `<div class="tk-o"><div>${html}</div></div>`, isOpen = x => opened.has(String(x.id)) ? "orig" : "";
-  const origBtn = (x, short, name) => `<button class="ph-s tk-ob" data-orig aria-expanded="${opened.has(String(x.id))}" aria-label="${name}"><i>${short}</i>${name}</button>`;
+  /* Сообщение в переписке: крупно то, что человек читает на своём языке, мелко и тише второй язык. Нажали на сообщение: оригинал и остальные кнопки */
+  const line = (x, me, note, hear, more) => `<div class="tk-i ${me ? "me" : ""} ${isOpen(x)}" data-id="${esc(x.id)}"><div class="ch-t" data-orig role="button" tabindex="0" aria-expanded="${opened.has(String(x.id))}">${me ? `<p class="ph-src" lang="${x.from}">${esc(x.text)}${note}</p><p class="ph-to" lang="${x.tl}">${esc(x.to)}</p>` : `<p class="ph-to" lang="${x.tl}">${esc(x.to)}${note}</p>${orig(x, `<p class="ph-src" lang="${x.from}">${esc(x.text)}</p>`)}`}</div><button class="ch-s" data-hear aria-label="${hear}">${ICON("sound")}</button><div class="tk-b tk-x">${more}</div></div>`;
   function origBind() {
-    document.querySelectorAll("#app [data-orig]").forEach(b => b.onclick = () => { const i = b.closest(".tk-i"), on = i.classList.toggle("orig"); on ? opened.add(i.dataset.id) : opened.delete(i.dataset.id); b.setAttribute("aria-expanded", on); });
+    document.querySelectorAll("#app [data-orig]").forEach(b => { b.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); b.click(); } }; b.onclick = () => { if (String(getSelection())) return; const h = document.querySelector("#app .ch-tip"); if (h) h.remove(); try { localStorage.setItem("r1_tap", "1"); } catch (e) {} const i = b.closest(".tk-i"), on = i.classList.toggle("orig"); on ? opened.add(i.dataset.id) : opened.delete(i.dataset.id); b.setAttribute("aria-expanded", on); }; });
   }
+  // подсказка про нажатие живёт до первого нажатия
+  const tip = text => { try { if (localStorage.getItem("r1_tap")) return ""; } catch (e) {} return `<p class="ch-tip">${text}</p>`; };
 
   /* Уведомления о новых сообщениях (sw.js, server/push.js). На iPhone браузер даёт их только приложению с экрана «Домой», тогда can() ложно и мы о них не спрашиваем */
   const bell = (() => {
@@ -121,7 +124,9 @@ const ROOM = (() => {
     const state = () => !can() ? "" : Notification.permission;   // "": нельзя, default: ещё не спрашивали, granted, denied
     // сообщаем комнате адрес этого телефона
     const sync = async (link, key) => { if (state() !== "granted" || !key) return false; try { link.tell({ t: "sub", sub: await (got = got || take(key)) }); return true; } catch (e) { got = null; return false; } };
-    return { state, sync, ask: async () => { try { return await Notification.requestPermission() === "granted"; } catch (e) { return false; } }, off: link => { if (end) link.tell({ t: "sub", off: end }); } };
+    // спрашиваем при входе, пока человек не решил; «Позже» откладывает до завтра. Запретил в телефоне: один раз говорим, где включить
+    const due = () => { const s = state(), d = new Date().toDateString(); try { const was = localStorage.getItem("r1_bell"); if (s === "default" ? was === d : s !== "denied" || was === "no") return ""; localStorage.setItem("r1_bell", s === "denied" ? "no" : d); return s; } catch (e) { return ""; } };
+    return { state, sync, due, ask: async () => { try { return await Notification.requestPermission() === "granted"; } catch (e) { return false; } }, off: link => { if (end) link.tell({ t: "sub", off: end }); } };
   })();
-  return { LANGS, link, join, pen, amend, before, orig, isOpen, origBtn, origBind, bell, edit: (id, text) => box && !box.hidden && box.start(id, text) };
+  return { LANGS, link, join, pen, amend, before, line, tip, origBind, bell, edit: (id, text) => box && !box.hidden && box.start(id, text) };
 })();

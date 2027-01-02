@@ -1186,7 +1186,7 @@ document.addEventListener("keydown", e => {
   }
   ME = who; S = load(); topUp();
   render(); warm(); PHOTO.shared(); ACC.back(); ACC.sync(); TALK.arrive();
-  if (get) PWA.sheet();
+  if (get) PWA.sheet(); else TALK.wake();
 })();
 /* Новая версия приходит сама: развернули приложение — спрашиваем сайт, скачалась — перезагружаем страницу.
    Только на главном, когда ничего не открыто; урок, разговор и снимок не прерываем, там ждём смены вкладки (go). */

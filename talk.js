@@ -137,7 +137,7 @@ const TALK = (() => {
   function menu(code, guest) {
     const x = guest ? { code, ...guests()[code] } : infos().find(y => y.code === code), r = all.get(code), shut = () => { $("#modal").hidden = true; }; if (!x) return;
     modal(`<h2>${esc(nameOf(x))}</h2>${nameIn(x.name || "")}<button class="btn primary" id="rmSave">${T("Сохранить имя")}</button>
-      <div class="tk-mn">${!guest && !x.gone && ROOM.bell.state() === "default" ? `<button class="btn" id="rmBell">${T("Включить уведомления")}</button>` : ""}${!guest && !x.gone && x.lang ? `<button class="btn" id="rmKick">${T("Освободить место")}</button>` : ""}<button class="btn" id="rmWipe">${T("Стереть разговор")}</button><button class="btn danger" id="rmDel">${guest ? T("Убрать из списка") : T("Удалить комнату")}</button></div>`);
+      <div class="tk-mn">${!guest && !x.gone && ["default", "denied"].includes(ROOM.bell.state()) ? `<button class="btn" id="rmBell">${T("Включить уведомления")}</button>` : ""}${!guest && !x.gone && x.lang ? `<button class="btn" id="rmKick">${T("Освободить место")}</button>` : ""}<button class="btn" id="rmWipe">${T("Стереть разговор")}</button><button class="btn danger" id="rmDel">${guest ? T("Убрать из списка") : T("Удалить комнату")}</button></div>`);
     const on = (id, f) => { const b = $(id); if (b) b.onclick = f; };
     on("#rmSave", async () => {
       const name = $("#rmName").value.replace(/\s+/g, " ").trim(); shut(); if (name === (x.name || "")) return;
@@ -148,7 +148,7 @@ const TALK = (() => {
       }
       if (S.tab === "talk") draw();
     });
-    on("#rmBell", () => { shut(); bellOn(); });
+    on("#rmBell", () => { shut(); askBell(true); });
     on("#rmKick", () => { if (!confirm(T("Освободить место? Собеседник выйдет, а войти снова можно по той же ссылке."))) return; shut(); if (r && r.up && r.link.tell({ t: "kick" })) toast(T("Место свободно")); else noNet(); });
     on("#rmWipe", () => { if (!confirm(T("Стереть весь разговор? Это нельзя отменить."))) return; shut(); hush(); lsDel(guest ? "r1_g:" + code : logKey({ me: ME, code })); if (S.tab === "talk") draw(); });
     on("#rmDel", async () => {
@@ -158,12 +158,19 @@ const TALK = (() => {
       forget(code);
     });
   }
-  // спрашиваем после первого своего сообщения и один раз; потом можно включить в меню комнаты
-  const askBell = () => room && room.key && !job && ROOM.bell.state() === "default" && !lsGet("r1_bell") && log().some(x => x.from === room.my);
-  async function bellOn() {
-    const yes = await ROOM.bell.ask(); lsSet("r1_bell", "1"); if (yes) all.forEach(r => { if (r.up) ROOM.bell.sync(r.link, r.key); });
-    toast(yes ? T("Уведомления включены") : T("Уведомления запрещены в настройках браузера")); if (S.tab === "talk") draw();
+  /* Уведомления: вопрос при входе в приложение и при входе в комнату, пока человек не ответил. Системное окно телефон даёт только по нажатию */
+  const BELL = { default: () => `<h2>${T("Включить уведомления?")}</h2><p class="muted">${T("Только для активных диалогов: сообщим, когда вам напишут в открытой комнате. Рекламы и напоминаний не будет.")}</p><button class="btn primary" id="blYes">${T("Включить")}</button><button class="link bl-no" id="blNo">${T("Позже")}</button>`,
+    denied: () => `<h2>${T("Уведомления выключены в телефоне")}</h2><p class="muted">${T("Чтобы узнавать о новых сообщениях в ваших комнатах, откройте настройки телефона, найдите это приложение или браузер и разрешите уведомления.")}</p><button class="btn primary" id="blNo">${T("Понятно")}</button>` };
+  function askBell(force) {
+    if (!NET.api || !$("#modal").hidden) return; const s = force ? ROOM.bell.state() : ROOM.bell.due(); if (!BELL[s]) return;
+    modal(BELL[s]()); const shut = () => { $("#modal").hidden = true; if (S.tab === "talk") draw(); }; $("#blNo").onclick = shut; if ($("#blYes")) $("#blYes").onclick = async () => { await bellOn(); shut(); };
   }
+  async function bellOn() {
+    const yes = await ROOM.bell.ask(); if (yes) { all.forEach(r => { if (r.up) ROOM.bell.sync(r.link, r.key); }); ring(); }
+    toast(yes ? T("Уведомления включены") : T("Уведомления запрещены в настройках браузера"));
+  }
+  // разрешение есть: подключаем комнаты сразу при запуске, чтобы каждая знала адрес этого телефона
+  const ring = () => { if (NET.api && NET.signed() && ROOM.bell.state() === "granted" && infos().some(x => !x.gone)) { begin(); linkAll(); } };
   let count = 0;
   const mine = x => !!room && x.from === room.my && x.tl === room.lang;   // свою фразу в открытой комнате можно исправить
   function rub(id) {
@@ -266,11 +273,12 @@ const TALK = (() => {
   const down = () => { const c = $("#app .tk-qr"); if (c) return c.scrollIntoView({ block: "start" }); const x = $("#tkEnd"); if (x) x.scrollIntoView({ block: "end", behavior: CALM.matches ? "auto" : "smooth" }); };
   const src = (x, l) => `<p class="ph-src" lang="${l}"><i>${SHORT[l] || ""}</i>${esc(x.text)}`, edited = x => x.e ? ` <small>· ${T("исправлено")}</small>` : "";
   const wide = new Set();   // у каких фраз раскрыто «ещё»
-  const wait = x => `<div class="tk-i me live">${src(x, room.my)}</p><p class="ph-to">…</p></div>`;
-  // в комнате чужая фраза видна переводом, а исходные слова раскрываются кнопкой: так их удобно учить
-  const bubble = (x, last) => { const s = room && room.sent.find(y => y.re === String(x.id)), his = room && x.from !== room.my; return s ? wait(s) : `<div class="tk-i ${x.from === pair()[0] ? "me" : ""} ${his ? ROOM.isOpen(x) : ""} ${wide.has(String(x.id)) ? "wide" : ""}" data-id="${esc(x.id)}">${his ? "" : `${src(x, x.from)}${edited(x)}</p>`}<p class="ph-to" lang="${x.tl}">${esc(x.to)}${his ? edited(x) : ""}</p>${his ? ROOM.orig(x, `${src(x, x.from)}</p>`) : ""}
-    <div class="tk-b">${his ? ROOM.origBtn(x, SHORT[x.from] || "", T("Оригинал")) : ""}<button class="ph-s" data-hear>${ICON("sound")}${T("Послушать")}</button><button class="ph-s tk-dots" data-dots aria-expanded="${wide.has(String(x.id))}" aria-label="${T("Ещё")}">${ICON("more")}</button>${last && sound && !job && !room && pair().includes(x.from) && pair().includes(x.tl) ? `<button class="ph-s" data-fix="${x.tl}">${SAID(x.tl)}</button>` : ""}</div>
-    <div class="tk-b tk-x"><button class="ph-s" data-big>${T("Показать крупно")}</button>${learnBtn(x.from, x.text, x.tl, x.to)}${mine(x) && canWrite() && !job ? `<button class="ph-s" data-edit>${ICON("edit")}${T("Исправить")}</button>` : ""}</div></div>`; };
+  const wait = x => `<div class="tk-i me live"><p class="ph-src" lang="${room.my}">${esc(x.text)}</p><p class="ph-to">…</p></div>`;
+  const bubble = (x, last) => `<div class="tk-i ${x.from === pair()[0] ? "me" : ""} ${wide.has(String(x.id)) ? "wide" : ""}" data-id="${esc(x.id)}">${src(x, x.from)}</p><p class="ph-to" lang="${x.tl}">${esc(x.to)}</p>
+    <div class="tk-b"><button class="ph-s" data-hear>${ICON("sound")}${T("Послушать")}</button><button class="ph-s tk-dots" data-dots aria-expanded="${wide.has(String(x.id))}" aria-label="${T("Ещё")}">${ICON("more")}</button>${last && sound && !job && pair().includes(x.from) && pair().includes(x.tl) ? `<button class="ph-s" data-fix="${x.tl}">${SAID(x.tl)}</button>` : ""}</div>
+    <div class="tk-b tk-x"><button class="ph-s" data-big>${T("Показать крупно")}</button>${learnBtn(x.from, x.text, x.tl, x.to)}</div></div>`;
+  // переписка в комнате: мельче и без кнопок, они появляются по нажатию на сообщение (room.js)
+  const chat = x => { const s = room.sent.find(y => y.re === String(x.id)); return s ? wait(s) : ROOM.line(x, x.from === room.my, edited(x), T("Послушать"), `<button class="ph-s" data-big>${T("Показать крупно")}</button>${learnBtn(x.from, x.text, x.tl, x.to)}${mine(x) && canWrite() && !job ? `<button class="ph-s" data-edit>${ICON("edit")}${T("Исправить")}</button>` : ""}`); };
   function drawNow(still) {
     const el = $("#tkNow"); if (!el) return;
     el.innerHTML = now && now.text ? `<div class="tk-i live ${now.from === pair()[0] ? "me" : ""}"><p class="ph-src" lang="${now.from}"><i>${SHORT[now.from]}</i>${esc(now.text)}</p><p class="ph-to" lang="${now.tl}">${esc(now.to) || "…"}</p></div>` : room && room.now && !job ? `<p class="g-now">${T("Собеседник говорит…")}</p>` : "";
@@ -306,6 +314,7 @@ const TALK = (() => {
       <p class="muted small">${T("Разговор хранится на телефонах. Недоставленное сообщение ждёт на сервере до 7 дней и потом стирается.")}</p></div>`;
     ROOM.pen(); $("#rmAdd").onclick = newRoom; bindRows();
   }
+  const NOTE = () => `<p class="muted small">${T("Перевод делает программа, она может ошибиться. Лекарства, документы и деньги проверяйте у человека.")} ${room ? T("Речь переводит сервис Soniox, сообщения Cloudflare. Разговор хранится на телефонах, недоставленное ждёт на сервере до 7 дней.") : T("Речь переводит сервис Soniox. Разговор хранится только на этом телефоне.")}</p>`;
   function draw() {
     if (S.tab !== "talk" || !ME) return;
     if (!NET.signed()) {
@@ -315,15 +324,16 @@ const TALK = (() => {
     }
     if (inRooms() && !room) return drawRooms();
     const list = log(), p = pair(), dead = room ? room.dead : "", alone = room && !room.lang;
-    $("#app").innerHTML = `<div class="tk"><div class="tk-top">${modes()}
+    $("#app").innerHTML = `<div class="tk ${room ? "chat" : ""}"><div class="tk-top">${modes()}
       ${room ? `<div class="tk-room"><button class="tk-ic" id="tkBack" aria-label="${T("Комнаты")}">${ICON("back")}</button><div><b>${esc(nameOf(room))}</b><small class="${ready() ? "on" : ""}">${state()}</small></div><button class="tk-ic" id="tkMore" aria-label="${T("Настройки комнаты")}">${ICON("more")}</button></div>` : ""}</div>
       ${room ? "" : `<div class="seg">${PAIRS.map(x => `<button data-pair="${x}" class="${x === p ? "on" : ""}" aria-pressed="${x === p}" aria-label="${x.map(NAME).join(", ")}" ${job ? "disabled" : ""}>${x.map(l => SHORT[l]).join(" ↔ ")}</button>`).join("")}</div>
       <div class="seg tk-fl">${[["", T("По одной фразе")], ["1", T("Разговор")]].map(([k, name]) => `<button data-flow="${k}" class="${!!k === !!S.flow ? "on" : ""}" aria-pressed="${!!k === !!S.flow}" ${job ? "disabled" : ""}>${name}</button>`).join("")}</div>`}
       ${list.length || job || err || room ? "" : `<div class="card"><h2>${T("Говорите, телефон переводит")}</h2><p class="muted">${S.flow ? T("Положите телефон между собой и нажмите кнопку один раз. Говорите по очереди: замолчали, и перевод звучит вслух. В шумном месте держите телефон ближе к тому, кто говорит.") : T("Нажмите кнопку, скажите фразу и нажмите ещё раз. Язык определится сам, перевод прозвучит вслух. Собеседник отвечает так же.")}</p></div>`}
-      ${list.map((x, i) => bubble(x, i === list.length - 1)).join("")}${room ? room.sent.filter(x => !x.re).map(wait).join("") : ""}<div id="tkNow" aria-live="polite"></div>
-      ${why(p)}${askBell() ? `<div class="card tk-bell"><p>${T("Сообщить, когда собеседник напишет?")}</p><div><button class="btn" id="tkYes">${T("Включить")}</button><button class="link" id="tkNope">${T("Не надо")}</button></div></div>` : ""}
+      ${room ? NOTE() : ""}
+      ${list.map((x, i) => room ? chat(x) : bubble(x, i === list.length - 1)).join("")}${room ? room.sent.filter(x => !x.re).map(wait).join("") + (list.some(x => x.from !== room.my) ? ROOM.tip(T("Нажмите на сообщение: там оригинал и другие кнопки")) : "") : ""}<div id="tkNow" aria-live="polite"></div>
+      ${why(p)}
       ${dead === "again" ? `<div class="card"><p>${T("Разговор открыт на другом экране")}</p><button class="btn primary" id="tkHere">${T("Продолжить здесь")}</button></div>` : alone && !dead ? qrCard() : ""}<div id="tkEnd"></div>
-      <p class="muted small">${T("Перевод делает программа, она может ошибиться. Лекарства, документы и деньги проверяйте у человека.")} ${room ? T("Речь переводит сервис Soniox, сообщения Cloudflare. Разговор хранится на телефонах, недоставленное ждёт на сервере до 7 дней.") : T("Речь переводит сервис Soniox. Разговор хранится только на этом телефоне.")}</p>
+      ${room ? "" : NOTE()}
       ${list.length && !room ? `<p class="ph-f"><button class="link" id="tkClear">${T("Стереть разговор")}</button></p>` : ""}
       ${room && (alone || dead) && !job ? "" : `<div class="tk-bar"><div class="tk-st ${viet() && !job ? "ad" : ""}">${viet() && !job ? WHO.chip(look(who())) : ""}<p id="tkSay" role="status"></p><small id="tkLeft"></small></div><button id="tkMic">${ICON("mic")}</button>${job ? job.chat ? `<button class="tk-call ${S.flowQuiet ? "off" : ""}" id="tkVoice" aria-pressed="${!S.flowQuiet}">${ICON("sound")}<span>${S.flowQuiet ? T("Без звука") : T("Со звуком")}</span></button>` : "" : `<button class="tk-call" id="tkCall">${ICON("qr")}<span>${room ? T("Код") : T("Позвать")}</span></button>`}</div>`}</div>`;
     ROOM.pen(canWrite() && !job && { hint: T("Написать сообщение"), label: T("Отправить"), send: write, del: rub, ed: { now: T("Исправляете фразу"), rub: T("Удалить"), no: T("Отмена") } });
@@ -333,7 +343,6 @@ const TALK = (() => {
     on("#tkCall", () => { if (!room) return newRoom(); modal(qrCard()); $("#mBody [data-share]").onclick = share; }); on("[data-share]", share);
     on("#tkBack", () => { toList(); draw(); scrollTo(0, 0); }); on("#tkMore", () => menu(room.code));
     on("#tkHere", () => { infos().forEach(x => { const r = all.get(x.code); if (r && r.dead === "again") connect(x); }); show(room.code); draw(); down(); });
-    on("#tkYes", bellOn); on("#tkNope", () => { lsSet("r1_bell", "1"); draw(); });
     on("#tkMic", tap); on("#adOpen", () => askWho()); on("#tkAgain", () => again && run(again));
     on("#tkClear", () => { if (confirm(T("Стереть весь разговор? Это нельзя отменить."))) { hush(); leave(); lsDel(logKey()); sound = null; err = ""; draw(); } });
     $$("[data-pair]").forEach(b => b.onclick = () => { S.pair = b.dataset.pair; sound = null; err = ""; again = null; save(); draw(); });
@@ -341,7 +350,7 @@ const TALK = (() => {
     $$("[data-flow]").forEach(b => b.onclick = () => { S.flow = b.dataset.flow ? 1 : 0; err = ""; again = null; save(); draw(); });
     $$("[data-hear]").forEach(b => b.onclick = () => { const x = item(b); if (!speak(x.to, x.tl)) toast(T("На телефоне нет голоса для этого языка. Покажите фразу крупно.")); });
     $$("[data-dots]").forEach(b => b.onclick = () => { const i = b.closest(".tk-i"), on = i.classList.toggle("wide"); on ? wide.add(i.dataset.id) : wide.delete(i.dataset.id); b.setAttribute("aria-expanded", on); });
-    if (room && room.lang && !dead && !room.asked && !job && $("#modal").hidden && need()) { room.asked = 1; askWho(); }   // вошли в комнату: сначала выбираем, к кому обращаемся
+    if (room && room.lang && !dead && !room.asked && !job && $("#modal").hidden && need()) { room.asked = 1; askWho(); } else if (room && !dead && !job) askBell();   // вошли в комнату: сначала выбираем, к кому обращаемся
     $$("[data-big]").forEach(b => b.onclick = () => { const x = item(b); modal(`<p class="tk-big" lang="${x.tl}">${esc(x.to)}</p><p class="muted" lang="${x.from}">${esc(x.text)}</p>`); });
     $$("[data-edit]").forEach(b => b.onclick = () => { const x = item(b); ROOM.edit(String(x.id), x.text); });
     $$("[data-fix]").forEach(b => b.onclick = () => { const x = item(b); if (sound && !job) run({ sound, force: b.dataset.fix, id: x.id }); });
@@ -364,7 +373,9 @@ const TALK = (() => {
     if (/^[\w-]{20}$/.test(c) && NET.signed()) return open(c);
     toList(); S.tk = "rooms"; go("talk");
   }
+  // приложение открыли: подключаем комнаты и, если ещё не решено, спрашиваем про уведомления
+  const wake = () => { ring(); askBell(); };
   if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (e.data && /^[\w-]{20}$/.test(e.data.room)) open(e.data.room); });
   addEventListener("visibilitychange", () => { if (!document.hidden && room && S.tab === "talk") { setInfo(room.code, { n: 0 }); drawDot(); } });
-  return { view, leave() { ROOM.pen(); leave(); }, drop, arrive, open, get deep() { return !!room; }, up() { toList(); draw(); scrollTo(0, 0); }, get busy() { return !!job; } };
+  return { view, leave() { ROOM.pen(); leave(); }, drop, arrive, wake, open, get deep() { return !!room; }, up() { toList(); draw(); scrollTo(0, 0); }, get busy() { return !!job; } };
 })();
